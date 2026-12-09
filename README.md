@@ -95,15 +95,27 @@ python -m venv .venv
 .venv/bin/python -m experiments.criteo           # ~3.5 min (downloads Criteo, 311 MB)
 .venv/bin/python -m experiments.stability        # ~2.5 min
 .venv/bin/python -m experiments.criteo_spark     # ~3 min, needs Java 17
-.venv/bin/python -m experiments.criteo_full      # ~21 min, peak ~8.3 GB RAM
+.venv/bin/python -m experiments.criteo_full      # 15-21 min, peak 8-10 GB RAM
 .venv/bin/python -m experiments.scaling_plot
 ```
 
 Runtimes are for a 12-core Apple M4 Pro. All randomness is seeded; downloads are verified by
 SHA-256.
 
+**Clean-room check.** A fresh clone was installed with `pip install -r requirements.txt` into
+a new native arm64 Python 3.12 environment (which resolved pandas 3.1.2) and every test and
+experiment was rerun. All tests passed. The A/B, observational, Criteo (2% and full 14M) and
+all LightGBM-based results reproduced to within a relative 1e-10; Extension B to within
+0.07%. Results that depend on EconML's causal forest or on MCMC differ only in the last
+reported digit across platforms (e.g. a holdout Qini of 0.067 vs 0.066; max R-hat 1.004 vs
+1.007); no conclusion changes. Timings and memory peaks are machine-dependent.
+
 **Platform notes**
 
+- **macOS needs an OpenMP runtime for LightGBM** (`Library not loaded: @rpath/libomp.dylib`
+  otherwise): `brew install libomp`, or point `DYLD_LIBRARY_PATH` at the `lib/` folder of a
+  conda-forge `llvm-openmp` package. Anaconda-based environments already include it; Linux
+  wheels bundle it.
 - **Java for Spark:** set `JAVA_HOME` to a JDK 17, or unpack one into `~/.local/jdk-17*`,
   which `spark_prep.session()` finds automatically. On Apple Silicon a Temurin 17 aarch64
   build works; Spark is needed only for `criteo_spark`.
@@ -114,6 +126,8 @@ SHA-256.
   development: create the venv with `--system-site-packages` to reuse the base
   environment's compiled `numba`, and keep `numpy < 2.2` for that `numba` version. A native
   arm64 or Linux Python needs no workaround.
+- On Apple Silicon, NumPy with Accelerate can emit spurious `RuntimeWarning`s ("overflow
+  encountered in matmul") inside scikit-learn; results are unaffected.
 - Results were produced with numpy 2.1.3, pandas 2.2.3, scipy 1.18.1, statsmodels 0.15.0,
   scikit-learn 1.9.1, lightgbm 4.7.0, econml 0.17.1, pymc 6.4.0, pyspark 4.3.0.
 
