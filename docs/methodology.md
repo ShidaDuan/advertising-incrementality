@@ -128,7 +128,8 @@ computed over 100 confounded samples relative to that benchmark.
 for the ATE with $M = 1$ match, with replacement, is
 $\hat V = N^{-2}\sum_i \big[(\hat Y_i(1) - \hat Y_i(0) - \hat\tau)^2 + (K_i^2 + K_i)\,\hat\sigma^2(X_i, T_i)\big]$,
 where $K_i$ counts how often unit $i$ is used as a match and $\hat\sigma^2$ is estimated by
-matching within arm ($\hat\sigma^2_i = (Y_i - Y_{j(i)})^2/2$). This is what
+matching within arm ($\hat\sigma^2_i = (Y_i - Y_{j(i)})^2/2$, with $j(i)$ the nearest *other*
+unit of the same arm, so that tied scores never pair a unit with itself). This is what
 `observational.matching` implements. Two caveats: (i) the formula assumes matching on
 fixed covariates, while we match on an *estimated* propensity score. Abadie & Imbens
 (2016) show that ignoring that estimation step is asymptotically conservative for the

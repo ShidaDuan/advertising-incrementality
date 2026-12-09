@@ -65,3 +65,11 @@ def test_adjusted_estimators_remove_confounding(name):
 def test_kish_ess():
     assert obs.kish_ess(np.ones(50)) == pytest.approx(50)
     assert obs.kish_ess(np.r_[np.ones(9), 0.0]) == pytest.approx(9)
+
+
+def test_within_arm_variance_never_pairs_a_unit_with_itself():
+    """Every score appears twice with opposite outcomes: each unit's twin must be its
+    duplicate, giving variance 1/2. Pairing a unit with itself would give 0."""
+    score = np.repeat(np.linspace(-2, 2, 500), 2)
+    y = np.tile([0.0, 1.0], 500)
+    assert np.all(obs.within_arm_sigma2(score, y) == 0.5)

@@ -53,8 +53,9 @@ def main() -> dict:
         lin = stats.regression_adjusted(y, t, X)
         res["lin_adjusted"] = lin
         res["lin_variance_reduction"] = 1 - (lin["se"] / res["se"]) ** 2
-        # Treatment is slightly predictable from features (pooled tests with different
-        # treatment ratios), so also adjust for X with the doubly robust estimator.
+        # Treatment is slightly predictable from features (consistent with pooled tests
+        # that had different treatment ratios), so also report an X-adjusted estimate
+        # (doubly robust). Neither estimate is claimed to be the true campaign effect.
         a, a_se = obs.aipw(X, t, y)
         res["aipw_adjusted"] = {"diff": a, "se": a_se, "ci": [a - 1.959964 * a_se, a + 1.959964 * a_se]}
         out["itt"][m] = res

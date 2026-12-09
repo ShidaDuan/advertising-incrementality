@@ -114,14 +114,21 @@ def matching(X, t, y):
         match = donors[nn.kneighbors(lp[recipients, None])[1][:, 0]]
         y_hat[a][recipients] = y[match]
         np.add.at(K, match, 1)
-        # within-arm conditional variance: nearest other unit of the same arm
-        nn2 = NearestNeighbors(n_neighbors=2).fit(lp[donors, None])
-        twin = donors[nn2.kneighbors(lp[donors, None])[1][:, 1]]
-        sigma2[donors] = (y[donors] - y[twin]) ** 2 / 2
+        sigma2[donors] = within_arm_sigma2(lp[donors], y[donors])
     effect = y_hat[1] - y_hat[0]
     ate = effect.mean()
     var = (np.sum((effect - ate) ** 2) + np.sum((K**2 + K) * sigma2)) / len(y) ** 2
     return ate, np.sqrt(var)
+
+
+def within_arm_sigma2(score, y) -> np.ndarray:
+    """Conditional variance by matching within one arm: (y_i - y_j)^2 / 2, with j the
+    nearest *other* unit on the score. kneighbors() without a query excludes each point
+    itself, even when several units share the same score (passing the points back in
+    can return the unit itself and set its variance to zero)."""
+    nn = NearestNeighbors(n_neighbors=1).fit(np.asarray(score, float)[:, None])
+    twin = nn.kneighbors()[1][:, 0]
+    return (y - y[twin]) ** 2 / 2
 
 
 def ipw(X, t, y):
