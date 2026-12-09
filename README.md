@@ -133,22 +133,32 @@ reported digit across platforms (e.g. a holdout Qini of 0.067 vs 0.066; max R-ha
 
 ## Data and licenses
 
+This repository mixes three kinds of material under different terms.
+
+| Material | Terms |
+|---|---|
+| Original source code and documentation (`upliftlab/`, `experiments/`, `tests/`, `docs/`, this README) | [MIT License](LICENSE) |
+| Third-party datasets (Hillstrom, Criteo) | Their owners' terms (below); **not redistributed** here, downloaded at run time |
+| Derived research outputs (`results/`) | Aggregate statistics and figures computed from those datasets; they remain subject to the dataset terms below and are **not** covered by the MIT License |
+
 - **Hillstrom MineThatData E-Mail Analytics (2008)**, by Kevin Hillstrom,
   [blog post](https://blog.minethatdata.com/2008/03/minethatdata-e-mail-analytics-and-data.html).
-  No license is stated; the file is not redistributed here and is downloaded from the
-  original source at run time.
+  No license is stated. The file is not redistributed; Hillstrom-derived outputs
+  (`results/ab_test.json`, `uplift.json`, `policy.json`, `observational.json`,
+  `bayes_subgroups.json`, `robustness*`, the Hillstrom panels of `stability.*`, and the
+  corresponding figures) are shared as aggregate research results with attribution.
 - **Criteo Uplift Prediction Dataset v2.1**, [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/),
   from [Criteo AI Lab](https://ailab.criteo.com/criteo-uplift-prediction-dataset/). Please
   cite: E. Diemert, A. Betlei, C. Renaudin, M.-R. Amini, *A Large Scale Benchmark for Uplift
   Modeling*, AdKDD & TargetAd Workshop, KDD 2018. The data are not redistributed. Results
-  derived from it (`results/criteo*.json`, `results/figures/criteo*.png`, and the Criteo panels
-  of `stability.png`) are aggregate statistics shared for non-commercial use under the same
-  license terms.
+  derived from it (`results/criteo*.json`, `results/figures/criteo*.png`, the Criteo panels
+  of `stability.*`, and the Criteo numbers quoted in the docs) are aggregate statistics
+  shared for non-commercial use under CC BY-NC-SA 4.0.
 - **Third-party code:** none copied. The analysis plan follows
   [PremSundarB/email-uplift-experimentation](https://github.com/PremSundarB/email-uplift-experimentation)
   (no license, so no code was reused); all modules were written independently. Comparisons
   with its published numbers are in [docs/results.md](docs/results.md#comparison-with-the-reference-repository).
-- **Code license:** not yet chosen (no `LICENSE` file).
+  Dependencies are installed from PyPI under their own licenses.
 
 ## Limitations
 
@@ -185,4 +195,5 @@ experiments/          one script per analysis -> results/*.json, results/figures
 docs/results.md       all result tables, comparisons and figures
 docs/methodology.md   estimators, estimands, and evaluation definitions
 tests/                unit tests on simulated data with known answers
+LICENSE               MIT, covering the original code and docs only (see Data and licenses)
 ```
