@@ -1,14 +1,15 @@
-# Robust Uplift Modeling & Causal Inference on a Randomized Email Experiment
+# Robust Uplift Modeling & Causal Inference for Marketing and Advertising Measurement
 
 A compact research project that applies tools from quantitative finance (statistical
-inference, out-of-sample model validation, uncertainty quantification) to marketing
-measurement: reading out an A/B test, finding *who* an email persuades, valuing targeting
-policies with the experiment itself, and testing when observational methods recover a
-randomized answer.
+inference, out-of-sample model validation, Bayesian modeling, uncertainty quantification)
+to marketing and advertising measurement: reading out an A/B test, finding *who* a
+treatment persuades, valuing targeting policies with the experiment itself, testing when
+observational methods recover a randomized answer, and carrying the same framework to 14
+million users of an advertising incrementality dataset.
 
-> **Status:** complete: core Hillstrom analysis; Extension B (causal robustness);
-> Extension A (Bayesian hierarchical lift); Criteo transfer on a 2% sample.
-> Planned: Extension C (uplift model stability), full-scale Criteo.
+> **Status:** complete and verified: core Hillstrom analysis; Extension B (causal
+> robustness); Extension A (Bayesian hierarchical lift); Criteo on the full 14M rows with a
+> PySpark data pipeline; Extension C (lightweight ranking-stability study).
 
 ## Data
 
@@ -21,8 +22,8 @@ the original source and verified by SHA-256 (`upliftlab/data.py`). Only 578 cust
 [Criteo Uplift Prediction v2.1](https://huggingface.co/datasets/criteo/criteo-uplift)
 (Diemert et al., AdKDD 2018; CC BY-NC-SA 4.0): 13,979,592 users from pooled advertising
 incrementality tests, 85% treated, 12 anonymized features, visit and conversion outcomes,
-and ad exposure. Downloaded and checksum-verified; not redistributed. Analyzed here on a
-2% uniform random sample (279,668 users).
+and ad exposure. Downloaded and checksum-verified; not redistributed. Analyzed on a 2%
+uniform random sample (279,668 users) and on all 13,979,592 users.
 
 ## Research questions
 
@@ -36,7 +37,10 @@ and ad exposure. Downloaded and checksum-verified; not redistributed. Analyzed h
    shrinks, or a confounder is unobserved? (Extension B)
 6. Can Bayesian partial pooling improve subgroup-level lift estimates when segments are
    small and conversions rare? (Extension A)
-7. Does the same framework transfer to advertising incrementality data? (Criteo)
+7. Does the same framework transfer to advertising incrementality data, and do findings
+   from a 2% sample hold on all 14M users? (Criteo)
+8. What does it cost to process and model 14M rows, and which parts need Spark? (scaling)
+9. How stable are uplift model rankings across random splits? (Extension C)
 
 ## Validation protocol
 
@@ -287,57 +291,145 @@ non-centered; `upliftlab/bayes.py`). Lifts are reported on the probability scale
   (89% vs 93% for large segments).
 - Sampler health across 200 fits: max R-hat 1.03; one fit had a single divergence.
 
-### 7. Criteo: transfer to advertising incrementality (2% sample)
+### 7. Criteo: advertising incrementality, from a 2% sample to all 14M users
 
-**Sampling limitations, stated before any causal claim.** The release pools several
+**Limitations, stated before any causal reading.** The release pools several
 incrementality tests and was *"sub-sampled non-uniformly so that the original incrementality
-level cannot be deduced"* (dataset documentation); the subsampling rule is not published.
+level cannot be deduced"* (dataset documentation); the sampling rule is not published.
 Incrementality differs by advertiser, and the advertiser is not given (v1 leaked it through
 features; v2.1 is the corrected release). Features are anonymized random projections.
-Consequently: (i) absolute lifts here are **not** the campaigns' real incrementality and are
-not business numbers; (ii) causal comparisons *within* this dataset rely on randomization
-holding in the pooled file, which the checks below test.
+Therefore: absolute lifts below are **not** the campaigns' real incrementality, and no
+estimate here is claimed to be the true causal effect of advertising.
 
-**Randomization checks.** Treated share 84.98% (documented 85%). Max |SMD| = 0.055 (f3).
-A cross-validated classifier predicts treatment from features slightly better than chance:
-AUC 0.509 vs a permutation 95th percentile of 0.502. **Treatment probability is not constant
-across feature space in the pooled file**, consistent with tests whose treatment ratios
-differ being pooled. Estimated propensities range from 0.81 to 0.93, so overlap is good.
+**Randomization diagnostics.** Same code on the 2% sample (279,668 users) and on all
+13,979,592 users (PySpark validation and balance, Section 8):
 
-| Outcome | Raw ITT [95% CI] | Lin-adjusted ITT | AIPW-adjusted ITT [95% CI] | CACE of exposure: raw / AIPW |
+| | 2% sample | Full data |
+|---|---|---|
+| Treated share | 84.98% | 85.00% |
+| Max \|SMD\| across 12 features | 0.055 (f3) | 0.049 (f3) |
+| Cross-validated AUC predicting treatment from features | 0.509 (permutation 95th pct 0.502) | 0.5105 (null SE 0.0002, z = 49) |
+| Exposed controls | 0 | 0 |
+
+On the full data, the small dependence of treatment on features is unambiguous: P(T = 1 | X)
+is not constant in the pooled file, which is what pooling tests with different treatment
+ratios would produce.
+
+**Intention-to-treat estimates** (95% CI):
+
+| Outcome | Data | Raw difference | Lin-adjusted | AIPW-adjusted |
 |---|---|---|---|---|
-| Visit (base 4.7%) | +1.17 pp [0.97, 1.37] | +0.90 pp | +0.83 pp [0.65, 1.00] | +31.9 pp / +23.3 pp |
-| Conversion (base 0.29%) | +0.133 pp [0.087, 0.179] | +0.117 pp | +0.115 pp [0.068, 0.162] | +3.6 pp / +3.2 pp |
+| Visit (base 4.7%) | 2% sample | +1.17 pp [0.97, 1.37] | +0.90 pp | +0.83 pp [0.65, 1.00] |
+| | Full | +1.03 pp [1.01, 1.06] | +0.77 pp [0.75, 0.80] | +0.74 pp [0.72, 0.77] |
+| Conversion (base 0.29%) | 2% sample | +0.133 pp [0.087, 0.179] | +0.117 pp | +0.115 pp [0.068, 0.162] |
+| | Full | +0.115 pp [0.108, 0.122] | +0.100 pp [0.093, 0.107] | +0.100 pp [0.093, 0.106] |
 
-- **Covariate adjustment changes the answer.** The pooled difference in means for visits is
-  41% larger than the AIPW estimate (+1.17 vs +0.83 pp, a gap of about three standard
-  errors); for conversions it is 16% larger. The adjusted estimates remove the
-  advertiser-mix bias only to the extent the features identify the advertiser.
-- **ITT vs effect of exposure.** Only 3.6% of treated users were actually shown an ad, and
-  no control user was. Under the exclusion restriction, the Wald/IV estimator gives the
-  effect of exposure among users who would be exposed (CACE), about 28x the ITT.
-- Lin adjustment reduced the visit ITT variance by 19% (vs ≤ 3% on Hillstrom): the
-  anonymized features are much more predictive of ad response than Hillstrom's covariates.
+- **The 2% pattern holds at full scale:** covariate-adjusted estimates are lower than the raw
+  difference, by 0.29 pp for visits (raw 39% higher than AIPW) and 0.015 pp for conversions
+  (15% higher). At full scale the raw and adjusted intervals no longer overlap.
+- **This gap is not proof of confounding bias.** It is consistent with an advertiser mix that
+  differs between arms, but also with (i) misspecified adjustment models, (ii) estimators
+  that weight heterogeneous advertisers differently and so target different averages, and
+  (iii) the unpublished non-uniform subsampling, which, if it depended on treatment or
+  outcomes, would leave neither number equal to a population effect. The data cannot
+  distinguish these explanations; both estimates are reported.
+- **ITT vs effect of exposure.** Only 3.6% of treated users were shown an ad and no control
+  was. Under the exclusion restriction the Wald/IV complier effect (CACE) of exposure is
+  +28.7 pp on visits [27.9, 29.5] (+21.0 pp using AIPW numerator and denominator) and +3.2 pp
+  on conversions (+2.8 pp), subject to the same caveats.
 
-**Uplift models** (same protocol; holdout = 83,901 users, 3,946 visits, 244 conversions;
-baseline = a *response* model that ranks users by predicted outcome, ignoring treatment):
+**Uplift models** (2%: 83,901-user holdout; full: 4,191,707-user holdout with 197,317 visits
+and 12,249 conversions, models trained on 9,787,885 users). Qini [95% CI]:
 
-| Holdout Qini [95% CI] | S-learner | T-learner | X-learner | Response model |
+| | S-learner | T-learner | X-learner | Response model |
 |---|---|---|---|---|
-| Visit | 0.089 [0.051, 0.126] | 0.066 [0.031, 0.102] | 0.069 [0.035, 0.101] | 0.088 [0.051, 0.126] |
-| Conversion | 0.265 [0.083, 0.467] | 0.007 [−0.143, 0.188] | 0.126 [−0.051, 0.312] | 0.273 [0.091, 0.474] |
+| Visit, 2% sample | 0.089 [0.051, 0.126] | 0.066 [0.031, 0.102] | 0.069 [0.035, 0.101] | 0.088 [0.051, 0.126] |
+| Visit, full | 0.086 [0.082, 0.092] | 0.086 [0.081, 0.091] | **0.090 [0.086, 0.095]** | 0.084 [0.079, 0.089] |
+| Conversion, 2% sample | 0.265 [0.083, 0.467] | 0.007 [−0.143, 0.188] | 0.126 [−0.051, 0.312] | 0.273 [0.091, 0.474] |
+| Conversion, full | 0.188 [0.158, 0.216] | 0.166 [0.138, 0.193] | 0.181 [0.151, 0.206] | **0.190 [0.160, 0.218]** |
 
-- Unlike Hillstrom, **targetable heterogeneity is clearly present**: visit Qini intervals
-  exclude zero for every model.
-- **The response model is as good as the best uplift model.** Users most likely to visit are
-  also those the ad moves most. The selected S-learner's Qini minus the response model's:
-  visit [−0.004, +0.007], conversion [−0.013, −0.003] (slightly *worse*).
-- The T-learner is weakest on the rare conversion outcome, where each arm model sees
-  few events (the 15% control arm has 53 conversions in training).
+- **Full data resolves what the sample could not.** Qini intervals are about 7x narrower
+  (≈ √50, as expected for 50x more data). On
+  visits, the X-learner and S-learner now beat the response model (paired differences
+  [+0.003, +0.010] and [+0.002, +0.004]); with the 2% sample no difference was detectable.
+  The advantage is concentrated at the top of the ranking: visit uplift among the top 10%
+  is 6.31 pp for the X-learner vs 4.96 pp for the response model, while at the top 30% all
+  models reach about 2.9 pp (point estimates).
+- **On conversions the response model remains as good as or better than every uplift model**
+  (S-learner minus response [−0.003, −0.001]; T-learner [−0.042, −0.004]): the users most
+  likely to convert are also those whose conversion the ad changes most.
+- The 2% conversion Qinis of the best models (0.27) were higher than on the full data
+  (0.19), though within their wide intervals: small-sample point estimates can look
+  optimistic.
 - Caveat: Qini evaluation assumes randomization within the evaluation sample; the slight
-  feature-dependence of treatment found above could bias these curves a little.
+  feature-dependence of treatment means the curves may carry a small bias.
 
-![Criteo Qini](results/figures/criteo_qini_visit.png)
+![Criteo full Qini](results/figures/criteo_full_qini_visit.png)
+
+### 8. Scaling: Spark data processing vs single-node model training
+
+Spark (local mode, 12 cores, Apple M4 Pro, 24 GB) does **data processing only**: ingestion
+with an explicit schema, validation, descriptive statistics, balance diagnostics, a
+deterministic split and Parquet storage (`upliftlab/spark_prep.py`). **Model training is not
+distributed**: LightGBM and statsmodels run on one machine, reading the Parquet output.
+
+| Stage (all 13,979,592 rows) | Engine | Time | Peak RSS |
+|---|---|---|---|
+| CSV.gz → typed Parquet (310 MB) | Spark | 43 s | 4.4 GB |
+| Validation pass (nulls, binaries, exposed controls) on Parquet | Spark | 1.2 s | 3.0 GB |
+| Descriptive statistics + SMD balance on Parquet | Spark | 1.2 s | 3.2 GB |
+| Treatment-prediction AUC, 5-fold LightGBM | single node | 87 s | 5.0 GB |
+| Lin regression with HC2 errors (25 regressors) | single node | 58–69 s | 8.3 GB |
+| AIPW, 5-fold cross-fitted (per outcome) | single node | 201–234 s | 6.4 GB |
+| One uplift model, fit on 9.8M + score 4.2M | single node | 17–37 s | 7.9 GB |
+| Poisson bootstrap of 4 Qinis, 100 replicates, 4.2M rows | single node | 65–67 s | 6.0 GB |
+
+- **Ingestion is the bottleneck and it does not parallelize:** a gzip file is not splittable,
+  so Spark reads it in one task. Converting to Parquet once makes later passes parallel:
+  a full read-validate-describe-write pass takes 11 s on 12 cores vs 25 s on 1 core, and
+  is nearly flat from 0.14M to 7M rows (3.8–6.3 s, fixed overhead dominates). There is no
+  gain beyond 4 cores (10.6 s vs 11.2 s), consistent with an I/O-bound write (not profiled).
+- **Single-node training scales about linearly above 1M rows** (T-learner 0.6 s at 98k rows,
+  3.2 s at 979k, 22 s at 9.8M; AIPW 5 s, 21 s, 230 s at 14M) and fits in 8.3 GB, so this
+  dataset does not need distributed training. Spark would matter for data larger than one
+  machine's memory or for repeated ad-hoc aggregation; that is not demonstrated here.
+- Peak RSS includes the Python process and Spark's JVM; it is sampled every 0.2 s and is
+  approximate. The 9.8M-row T-learner point also includes scoring the 4.2M-row holdout.
+
+![Scaling](results/figures/criteo_scaling.png)
+
+### 9. Extension C (lightweight): how stable are model rankings?
+
+20 random stratified 70/30 splits per dataset (the split seed is also the model seed). Each
+model is refit per split and scored by test-set Qini. Kendall's W measures agreement of the
+model rankings across splits (1 = identical, 0 = none). Top-30% overlap is the Jaccard
+similarity of the targeted sets on customers shared by two test sets (random targeting: 0.18).
+
+| Dataset (Kendall's W) | Model | Qini mean (SD) | Ranked first | Top-30% overlap |
+|---|---|---|---|---|
+| Hillstrom Womens conversion (W = 0.40) | Causal forest | 0.111 (0.056) | 45% | 0.56 |
+| | S-learner | 0.097 (0.049) | 15% | 0.54 |
+| | Rule | 0.079 (0.044) | 30% | — |
+| | T- / X-learner | 0.074 / 0.057 (0.05) | 10% / 0% | 0.51 / 0.50 |
+| Hillstrom Mens conversion (W = 0.07) | Four learners | 0.003–0.009 (0.04–0.06) | 5–20% each | 0.46–0.48 |
+| | Rule | 0.033 (0.028) | 50% | — |
+| Criteo 2% visit (W = 0.28) | Response model | 0.095 (0.006) | 30% | 0.95 |
+| | S-learner | 0.094 (0.010) | 40% | 0.87 |
+| | T- / X-learner | 0.077 / 0.080 (0.014 / 0.020) | 5% / 25% | 0.68 / 0.71 |
+
+- **A single split cannot crown a model on Hillstrom.** The split-to-split SD of the Qini
+  (~0.05) is about half its mean. On the original holdout (Section 2) the rule had the best
+  Womens Qini (0.138) and the causal forest 0.067; across 20 splits the causal forest ranks
+  first most often (45%) and beats the rule in 70% of splits, but its average advantage
+  (0.111 vs 0.079) is smaller than the split-to-split SD of either model.
+- **For the Mens email, rankings are essentially random (W = 0.07)**: every learner's Qini is
+  positive in only 45–55% of splits. Only the rule is consistently positive (90%).
+- **Criteo shows what real signal looks like**: every model's Qini is positive in every
+  split, and the targeted top 30% is highly reproducible (overlap 0.87–0.95 for the
+  response model and S-learner). W is still low (0.28) because the top models are nearly
+  tied: *rank* instability among near-equal models is not the same as unreliable targeting.
+
+![Stability](results/figures/stability.png)
 
 ## Comparison with the reference repository
 
@@ -354,16 +446,19 @@ This project re-implements, independently, the core Hillstrom analyses of
 | Matching coverage | 51% | 91% (Part 1); 93% on average with known truth | Abadie–Imbens standard errors instead of naive ones; still slightly anti-conservative (Extension B) |
 | DML bias | −6%, unexplained | −5.2%, explained as estimand mismatch | PLR targets an overlap-weighted effect; confirmed with known truth in Extension B |
 | Regression adjustment | −4% bias, 95% coverage | −7.2% bias, 89% coverage | Lin interactions with a linear outcome model; extrapolation under poor overlap |
-| Criteo uplift | Full 14M rows, T/X-learner visit Qini 0.083 / 0.085 (held-out) | 2% sample, holdout T/X-learner 0.066 / 0.069, CIs [0.031, 0.102] / [0.035, 0.101] | Consistent given the 50x smaller sample |
-| Criteo ITT | Overall ATE reported as a raw difference | Raw and covariate-adjusted ITT; CACE of exposure | Treatment is slightly predictable from features in the pooled file |
-| Scope | + PySpark, FastAPI, Docker | No serving or Spark infrastructure | Deliberately out of scope |
+| Criteo visit uplift (full data) | T / X-learner Qini 0.083 [0.077, 0.088] / 0.085 [0.079, 0.090] | 0.086 [0.081, 0.091] / 0.090 [0.086, 0.095] | Consistent |
+| Criteo conversion uplift (full data) | T / X-learner 0.110 / 0.163; "X beats T as theory predicts" | 0.166 [0.138, 0.193] / 0.181 [0.151, 0.206]; intervals overlap | Different hyperparameters and split; the X-over-T advantage is not robust here |
+| Criteo ITT | Overall ATE as a raw difference | Raw and covariate-adjusted ITT, CACE of exposure, randomization diagnostics | Treatment is slightly predictable from features in the pooled file |
+| Criteo baseline | None | Response model, which matches or beats uplift models on conversion | Uplift models must beat the simplest targeting score |
+| Scope | PySpark, FastAPI, Docker | PySpark for data processing only; no serving | Deliberately simple |
 
 ## Limitations
 
 - **Rare outcome.** 94–117 buyers per holdout comparison: uplift and policy intervals are
   wide, and no ML model's advantage is statistically established.
-- **One 70/30 split.** Holdout numbers depend on that split. Extension C will quantify
-  variability across splits, seeds and sample sizes.
+- **Single-split rankings are fragile.** Extension C shows a split-to-split Qini SD of about
+  0.05 on Hillstrom, so the model ranking in Section 2 reflects one split. Extension C is
+  deliberately lightweight: 20 splits, no learning curves over training size.
 - **Economic assumptions** (margin, cost per email) are not in the data; profit rankings
   are sensitive to the email cost.
 - **Observational benchmark** uses selection on observed covariates by construction, and
@@ -371,9 +466,12 @@ This project re-implements, independently, the core Hillstrom analyses of
   is a choice; conclusions about *which* estimator wins depend on that design.
 - **Bayesian subgroups** use one segmentation (spend tier x channel). Segment-level
   "probability of positive lift" is prior-sensitive (11–19 of 19 segments for Womens).
-- **Criteo** results come from a 2% sample of a release that was subsampled non-uniformly by
-  an unpublished rule and pools tests across advertisers; absolute lifts are not business
-  numbers, and covariate adjustment can only remove the advertiser mix the features reveal.
+- **Criteo** is a release subsampled non-uniformly by an unpublished rule that pools tests
+  across advertisers: absolute lifts are not business numbers, the raw-vs-adjusted gap is
+  described but not attributed to a cause, and covariate adjustment can only account for
+  the advertiser mix the features reveal.
+- **Scaling results** are from Spark in local mode on one laptop (12 cores, 24 GB), not a
+  cluster, and model training is single-node; memory peaks are sampled and approximate.
 
 ## Repository layout
 
@@ -387,7 +485,9 @@ upliftlab/          library code (plain functions)
   observational.py  confounded sampling, naive / regression / matching / IPW / AIPW / DML
   simulation.py     semi-synthetic potential outcomes and exact estimands (Extension B)
   bayes.py          hierarchical logistic model (PyMC), pooling baselines (Extension A)
-  criteo.py         Criteo sampling, validation, CACE
+  criteo.py         Criteo download, sampling, validation, CACE
+  spark_prep.py     PySpark: schema, validation, statistics, balance, split, Parquet
+  bench.py          wall time and peak memory (Python + JVM) of a code block
 experiments/        one script per analysis -> results/*.json and results/figures/
 docs/methodology.md mathematical details
 tests/              unit tests (simulated data with known answers)
@@ -404,7 +504,34 @@ python -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m experiments.robustness      # ~6 min (parallel)
 .venv/bin/python -m experiments.bayes_subgroups # ~4 min (MCMC, parallel)
 .venv/bin/python -m experiments.criteo          # ~3.5 min; downloads 311 MB on first run
+
+# Full Criteo (needs Java 17: set JAVA_HOME, or unpack a JDK 17 into ~/.local/jdk-17*)
+.venv/bin/python -m experiments.criteo_spark    # ~3 min: Spark ingestion -> Parquet + benchmark
+.venv/bin/python -m experiments.criteo_full     # ~21 min: ITT, AIPW, CACE, uplift on 14M rows
+.venv/bin/python -m experiments.scaling_plot
+.venv/bin/python -m experiments.stability       # ~2.5 min (needs the 2% Criteo sample)
 .venv/bin/python -m pytest
 ```
 
-All randomness is seeded. See `docs/methodology.md` for the mathematics.
+All randomness is seeded. Re-running Part 1 and Extension B in a changed package
+environment reproduced 3,341 reported numbers to within a relative 6e-6. See
+`docs/methodology.md` for the mathematics.
+
+## Resume bullets (based only on the verified results above)
+
+- Re-analyzed a 64,000-customer randomized email experiment and built a semi-synthetic causal
+  benchmark (13 settings x 200 Monte Carlo runs, exact estimands): showed IPW/AIPW remain
+  unbiased under measured confounding while partially linear Double ML is unbiased only for
+  the overlap-weighted effect (up to 12% off the ATE), and that no estimator survives an
+  unobserved confounder; repeated-split analysis showed single-split uplift model rankings
+  are unstable (Kendall's W 0.07–0.40).
+- Built Bayesian hierarchical logistic models in PyMC for subgroup conversion lift across 19
+  sparse segments; in semi-synthetic tests with known effects, partial pooling cut RMSE by
+  33–54% versus per-segment estimates, with documented shrinkage bias on outlier segments,
+  convergence diagnostics, posterior predictive checks and prior sensitivity analysis.
+- Scaled an advertising incrementality analysis to 14M users (Criteo) with a PySpark
+  ingestion, validation and Parquet pipeline (11 s per full pass on 12 cores) feeding
+  single-node LightGBM models; detected feature-dependent treatment assignment in pooled
+  tests (AUC 0.51, z = 49), reported raw vs AIPW-adjusted lift (1.03 vs 0.74 pp) without
+  over-claiming causality, and found uplift models beat a response-model baseline on visits
+  but not on conversions.

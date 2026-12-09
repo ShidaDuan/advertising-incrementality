@@ -109,5 +109,48 @@ def bootstrap(y, t, scores: dict, metric=qini_coefficient, n_boot: int = 500,
     return draws
 
 
+def _sort(score):
+    score = np.asarray(score, float)
+    order = np.argsort(-score, kind="stable")
+    s = score[order]
+    return order, np.r_[s[1:] != s[:-1], True]
+
+
+def _weighted_qini_area(y, t, w, order, last):
+    """Qini area and endpoint with frequency weights w (same tie handling as above)."""
+    y, t, w = y[order], t[order], w[order]
+    z = np.zeros(1)
+    n = np.r_[z, np.cumsum(w)[last]]
+    nt = np.r_[z, np.cumsum(w * t)[last]]
+    yt = np.r_[z, np.cumsum(w * y * t)[last]]
+    yc = np.r_[z, np.cumsum(w * y * (1 - t))[last]]
+    nc = n - nt
+    with np.errstate(divide="ignore", invalid="ignore"):
+        q = (yt - np.where(nc > 0, yc * nt / nc, 0.0)) / n[-1]
+    return _area(n / n[-1], q), q[-1]
+
+
+def bootstrap_poisson(y, t, scores: dict, n_boot: int = 100, seed: int = 0) -> dict:
+    """Poisson bootstrap of the Qini coefficient for large samples.
+
+    Each row gets a Poisson(1) frequency weight per replicate, which approximates
+    multinomial resampling when n is large. Rows are sorted once per score rather than
+    once per replicate, so a replicate costs a few cumulative sums. Draws are paired
+    across scores (same weights), as in `bootstrap`.
+    """
+    y, t = np.asarray(y, float), np.asarray(t, float)
+    rng = np.random.default_rng(seed)
+    sorted_ = {name: _sort(s) for name, s in scores.items()}
+    perfect = _sort(y * t - y * (1 - t))
+    draws = {name: np.empty(n_boot) for name in scores}
+    for b in range(n_boot):
+        w = rng.poisson(1.0, len(y)).astype(float)
+        area_p, end_p = _weighted_qini_area(y, t, w, *perfect)
+        for name, (order, last) in sorted_.items():
+            area, end = _weighted_qini_area(y, t, w, order, last)
+            draws[name][b] = (area - end / 2) / (area_p - end_p / 2)
+    return draws
+
+
 def ci(draws) -> list[float]:
     return np.quantile(draws, [0.025, 0.975]).tolist()

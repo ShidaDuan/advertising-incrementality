@@ -206,12 +206,52 @@ $$\mathrm{CACE} = \frac{E[Y \mid T=1] - E[Y \mid T=0]}{P(D = 1 \mid T = 1)},$$
 
 the Wald/IV estimator, valid by randomization plus the exclusion restriction (assignment
 affects outcomes only through exposure). The SE uses the delta method on $Y - \widehat{\mathrm{CACE}}\cdot D$.
-Because the release pools several tests whose treatment ratios differ by advertiser, and
-features partly reveal the advertiser, $P(T = 1 \mid X)$ need not be constant in the pooled file.
-The ITT is therefore also estimated with covariate adjustment: Lin regression and the
-cross-fitted AIPW estimator of Section 4. These remove the advertiser-mix bias to the extent
-that the features capture the advertiser. The adjusted CACE point estimate is the ratio of
+If the pooled tests had different treatment ratios and features partly reveal the
+advertiser, $P(T = 1 \mid X)$ need not be constant in the pooled file. The ITT is therefore
+also estimated with covariate adjustment: Lin regression and the cross-fitted AIPW
+estimator of Section 4. These would account for differences in advertiser mix between arms
+only to the extent that the features capture the advertiser; see the full-dataset
+subsection below for why a raw-vs-adjusted gap is not proof of bias. The adjusted CACE point estimate is the ratio of
 the AIPW effects on $Y$ and on $D$.
 Uplift models use the Hillstrom protocol (70/30 split, 5-fold cross-fitting, holdout once).
 With $e = 0.85$, the X-learner uses $e$ as its combining weight, and Qini curves rescale
 control outcomes by $N_t/N_c$. The baseline is a response model, $P(Y = 1 \mid x)$.
+
+### Full dataset (13,979,592 rows)
+
+Data processing runs in PySpark (`upliftlab/spark_prep.py`): CSV ingestion with an explicit
+schema (malformed rows fail the job), one-pass validation (nulls, non-binary values,
+exposed controls), per-arm descriptive statistics and SMDs, a deterministic 70/30 split
+(a hash of the row number), and Parquet storage. Models are then trained on one machine
+from the Parquet table with the same code as the 2% analysis; Spark does no model training.
+
+Changes forced by scale: no cross-fitted model selection (every model is reported and
+compared on the 4.2M-row holdout); Qini intervals from a **Poisson bootstrap**, in which
+each row receives an independent Poisson(1) frequency weight, approximating multinomial
+resampling for large $n$ while sorting the data only once per score; and the null
+distribution of the treatment-prediction AUC from its Mann–Whitney standard error,
+$\sqrt{(n_1 + n_0 + 1)/(12\,n_1 n_0)}$.
+
+**What the raw-vs-adjusted gap can and cannot show.** Within each pooled test, assignment
+was randomized. In the pooled file, the raw difference in means compares arms whose
+advertiser mix differs if treatment ratios differ across tests; covariate adjustment
+removes that mix only to the extent that features identify the advertiser. But a gap
+between raw and adjusted estimates is not proof of confounding bias: (i) the adjustment
+models can be misspecified; (ii) with effects that differ across advertisers, the
+estimators weight advertisers differently, so they may target different averages;
+(iii) the release was subsampled non-uniformly by an unpublished rule, and if sampling
+rates depended on treatment or outcomes, neither estimate equals a population effect.
+The analysis therefore reports both, describes the gap, and makes no claim about which
+equals the true incrementality.
+
+## 8. Extension C (lightweight): ranking stability
+
+Repeat $B = 20$ random stratified 70/30 splits (split seed = model seed). For each split,
+fit each model on the training part and compute its test Qini. Summaries: the
+distribution of Qini across splits; how often each model ranks first; mean rank;
+**Kendall's W** for $m$ splits ranking $n$ models,
+$W = 12 S / (m^2 (n^3 - n))$ with $S = \sum_j (R_j - \bar R)^2$ and $R_j$ the rank sum of
+model $j$ (1 = all splits agree perfectly, 0 = no agreement); and **top-30% stability**: for
+each pair of splits, the customers in both test sets are ranked by each split's scores,
+and the Jaccard overlap $|A \cap B| / |A \cup B|$ of the two top-30% sets is averaged over
+pairs. Two independent random 30% selections overlap by $0.3/(2 - 0.3) = 0.18$ in expectation.

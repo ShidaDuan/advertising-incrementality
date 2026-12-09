@@ -53,3 +53,21 @@ def test_uplift_at_k_recovers_true_effect():
 def test_auuc_zero_for_constant_score():
     x, t, y = _data()
     assert metrics.auuc(y, t, np.zeros_like(x)) == pytest.approx(0.0, abs=1e-12)
+
+
+def test_weighted_qini_matches_unweighted_and_duplication():
+    x, t, y = _data(2000)
+    rule = (x > 0).astype(float)
+    for score in (x, rule):
+        order, last = metrics._sort(score)
+        area, end = metrics._weighted_qini_area(y, t, np.ones(len(y)), order, last)
+        p_order, p_last = metrics._sort(y * t - y * (1 - t))
+        area_p, end_p = metrics._weighted_qini_area(y, t, np.ones(len(y)), p_order, p_last)
+        assert (area - end / 2) / (area_p - end_p / 2) == pytest.approx(metrics.qini_coefficient(y, t, score))
+    # integer weights are equivalent to duplicating rows
+    w = np.random.default_rng(3).integers(0, 3, len(y)).astype(float)
+    rep = np.repeat(np.arange(len(y)), w.astype(int))
+    order, last = metrics._sort(x)
+    area, end = metrics._weighted_qini_area(y, t, w, order, last)
+    xd, qd = metrics.qini_curve(y[rep], t[rep], x[rep])
+    assert area == pytest.approx(metrics._area(xd, qd))
