@@ -1,0 +1,25 @@
+# environments and caches
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store
+.ipynb_checkpoints/
+
+# data: downloaded on demand, never committed (Criteo is CC BY-NC-SA)
+data/raw/
+data/parquet/
+*.parquet
+spark-warehouse/
+metastore_db/
+derby.log
+
+# regenerable logs and large intermediates
+results/logs/
+results/uplift_holdout_scores.csv
+results/bayes_simulation_rows.csv
+
+# credentials
+.env
+*.pem
+*.key

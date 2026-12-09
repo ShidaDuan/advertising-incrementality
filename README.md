@@ -1,0 +1,410 @@
+# Robust Uplift Modeling & Causal Inference on a Randomized Email Experiment
+
+A compact research project that applies tools from quantitative finance (statistical
+inference, out-of-sample model validation, uncertainty quantification) to marketing
+measurement: reading out an A/B test, finding *who* an email persuades, valuing targeting
+policies with the experiment itself, and testing when observational methods recover a
+randomized answer.
+
+> **Status:** complete: core Hillstrom analysis; Extension B (causal robustness);
+> Extension A (Bayesian hierarchical lift); Criteo transfer on a 2% sample.
+> Planned: Extension C (uplift model stability), full-scale Criteo.
+
+## Data
+
+[Hillstrom MineThatData E-Mail Analytics (2008)](https://blog.minethatdata.com/2008/03/minethatdata-e-mail-analytics-and-data.html):
+64,000 customers randomized with probability 1/3 each to a Mens email, a Womens email, or
+no email; visit, conversion and spend recorded over two weeks. The CSV is downloaded from
+the original source and verified by SHA-256 (`upliftlab/data.py`). Only 578 customers
+(0.9%) bought anything, which shapes every result below.
+
+[Criteo Uplift Prediction v2.1](https://huggingface.co/datasets/criteo/criteo-uplift)
+(Diemert et al., AdKDD 2018; CC BY-NC-SA 4.0): 13,979,592 users from pooled advertising
+incrementality tests, 85% treated, 12 anonymized features, visit and conversion outcomes,
+and ad exposure. Downloaded and checksum-verified; not redistributed. Analyzed here on a
+2% uniform random sample (279,668 users).
+
+## Research questions
+
+1. What did each email cause, and how certain are we? (A/B readout)
+2. Is there targetable heterogeneity in the effect, and do ML uplift models find it better
+   than a one-line business rule? (uplift modeling, honest holdout evaluation)
+3. Does targeting pay, under stated economic assumptions? (off-policy evaluation)
+4. When randomization is removed, which estimators recover the randomized answer, and why
+   do some miss it? (observational benchmark)
+5. With a *known* truth, how do these estimators degrade as confounding grows, overlap
+   shrinks, or a confounder is unobserved? (Extension B)
+6. Can Bayesian partial pooling improve subgroup-level lift estimates when segments are
+   small and conversions rare? (Extension A)
+7. Does the same framework transfer to advertising incrementality data? (Criteo)
+
+## Validation protocol
+
+- **Untouched holdout.** A stratified (arm x conversion) 70/30 split of all 64,000
+  customers. The holdout is used once, for final uplift and policy numbers.
+- **Cross-fitting.** On the training set, 5-fold out-of-fold scores are used for model
+  comparison and model selection.
+- **Fixed hyperparameters.** LightGBM settings are regularized for a ~1% outcome and fixed
+  before evaluation; nothing is tuned on the holdout.
+- **Uncertainty everywhere.** Bootstrap intervals for all effects, Qini coefficients and
+  policy values; paired bootstrap for model-vs-rule comparisons; Monte Carlo standard
+  errors for simulation bias.
+
+## Results
+
+All numbers come from `results/*.json`, produced by the scripts in `experiments/`.
+
+### 1. A/B test
+
+Sample-ratio test p = 0.90; largest covariate |SMD| = 0.014: randomization checks pass.
+
+| Comparison | Metric | Effect [95% bootstrap CI] | Relative lift [95% CI] | Holm p |
+|---|---|---|---|---|
+| Mens vs none | visit | +7.66 pp [+7.00, +8.31] | +72% [+64%, +81%] | 2e-112 |
+| Mens vs none | conversion | +0.68 pp [+0.50, +0.86] | +119% [+77%, +171%] | 6e-13 |
+| Mens vs none | spend / customer | +$0.77 [+$0.49, +$1.07] | +118% [+63%, +192%] | 4e-07 |
+| Womens vs none | visit | +4.52 pp [+3.89, +5.15] | +43% [+36%, +50%] | 1e-43 |
+| Womens vs none | conversion | +0.31 pp [+0.15, +0.47] | +54% [+23%, +94%] | 3e-04 |
+| Womens vs none | spend / customer | +$0.42 [+$0.17, +$0.67] | +65% [+22%, +124%] | 1e-03 |
+| Mens vs Womens | visit | +3.14 pp [+2.43, +3.86] | +21% [+16%, +26%] | 1e-17 |
+| Mens vs Womens | conversion | +0.37 pp [+0.17, +0.57] | +42% [+18%, +71%] | 4e-04 |
+| Mens vs Womens | spend / customer | +$0.35 [+$0.04, +$0.66] | +32% [+3%, +70%] | 0.03 |
+
+- **Variance reduction is negligible here.** CUPED on past-year spend reduces variance by
+  at most 0.44% (corr ≤ 0.067). Lin regression adjustment on all covariates does better but
+  still only 2.9% for visits and ≤ 0.3% for conversion and spend.
+- **Power.** With ~21,300 customers per arm the conversion MDE (80% power, α = 0.05) is
+  0.21 pp, i.e. a 36% relative lift. Detecting a 10% conversion lift would need ~286,000
+  customers per arm.
+
+### 2. Uplift models (conversion)
+
+Qini coefficient (0 = random targeting, 1 = perfect) with 95% bootstrap CIs.
+
+**Womens email** (training: 217 buyers; holdout: 94 buyers)
+
+| Model | Cross-fitted, training | Untouched holdout | Holdout uplift in top 30% | Holdout Qini minus rule [paired CI] |
+|---|---|---|---|---|
+| S-learner (selected) | 0.064 [−0.023, 0.147] | 0.109 [−0.021, 0.225] | +0.57 pp | −0.029 [−0.175, +0.116] |
+| T-learner | 0.036 [−0.047, 0.123] | 0.058 [−0.063, 0.175] | +0.45 pp | −0.080 [−0.225, +0.070] |
+| X-learner | 0.007 [−0.078, 0.091] | 0.048 [−0.071, 0.158] | +0.29 pp | −0.090 [−0.236, +0.056] |
+| Causal forest | 0.054 [−0.029, 0.137] | 0.067 [−0.057, 0.180] | +0.51 pp | −0.071 [−0.227, +0.089] |
+| Rule: bought womens before | 0.051 [−0.015, 0.117] | **0.138 [0.035, 0.232]** | +0.83 pp | — |
+
+**Mens email** (training: 272 buyers; holdout: 117 buyers)
+
+| Model | Cross-fitted, training | Untouched holdout | Holdout uplift in top 30% | Holdout Qini minus rule [paired CI] |
+|---|---|---|---|---|
+| S-learner | −0.028 [−0.099, 0.051] | 0.018 [−0.094, 0.130] | +0.22 pp | −0.024 [−0.158, +0.118] |
+| T-learner | −0.022 [−0.092, 0.056] | 0.051 [−0.057, 0.161] | +1.04 pp | +0.009 [−0.129, +0.150] |
+| X-learner | −0.054 [−0.128, 0.025] | 0.036 [−0.078, 0.153] | +0.98 pp | −0.007 [−0.146, +0.137] |
+| Causal forest (selected) | −0.002 [−0.071, 0.068] | 0.021 [−0.097, 0.117] | +0.83 pp | −0.022 [−0.154, +0.107] |
+| Rule: bought mens before | 0.019 [−0.037, 0.079] | 0.043 [−0.043, 0.121] | +1.22 pp | — |
+
+Findings:
+- **No ML model is distinguishable from random targeting on conversion**, in either the
+  cross-fitted training evaluation or the holdout. Only the Womens business rule has a
+  holdout Qini interval excluding zero.
+- **No model significantly beats the one-line rule.** Every paired CI for "model minus
+  rule" contains zero. For the better-powered *visit* outcome (1,699 holdout visitors,
+  Womens), the rule significantly beats the T-learner (−0.025 [−0.045, −0.004]) and the
+  X-learner (−0.021 [−0.039, −0.002]).
+- **Model selection on noise is fragile.** For Mens, the causal forest was selected by
+  cross-fitted Qini (−0.002, i.e. the least negative) and then had the second-lowest holdout Qini.
+
+![Qini curves](results/figures/qini_womens.png)
+
+### 3. Targeting policies (holdout, per 10,000 customers)
+
+Assumptions: 30% gross margin; $0.10 per email (send cost plus a fatigue allowance);
+profit = margin × incremental revenue − cost × emails. One incremental conversion is valued
+at margin × training-set average order value = $34.66 (used only by the threshold
+policy). Values are inverse-propensity estimates with the known design probability 1/2.
+
+| Policy | Womens: emails | Womens: incr. conversions | Womens: profit [95% CI] | Mens: emails | Mens: incr. conversions | Mens: profit [95% CI] |
+|---|---|---|---|---|---|---|
+| Email everyone | 10,000 | 31.2 | $614 [−$949, $2,200] | 10,000 | 67.3 | $762 [−$666, $2,294] |
+| Email no one | 0 | 0 | $0 | 0 | 0 | $0 |
+| Random 30% | 3,000 | 9.4 | $184 [−$285, $660] | 3,000 | 20.2 | $229 [−$200, $688] |
+| Rule: bought this category | 5,519 | 37.5 | $763 [−$319, $1,839] | 5,567 | 45.4 | $803 [−$574, $2,307] |
+| Model top 30% | 3,000 | 17.2 | $926 [$93, $1,874] | 3,000 | 25.0 | −$184 [−$1,167, $745] |
+| Model: uplift × value > cost | 3,738 | 21.9 | $1,009 [$108, $1,972] | 8,835 | 57.9 | $876 [−$511, $2,401] |
+
+- **Womens:** the model-targeted policies are the only ones whose profit interval excludes
+  zero, but their advantage over emailing everyone (top 30% minus everyone:
+  [−$1,023, +$1,593]) or over the rule ([−$718, +$1,198]) is not statistically established.
+- **Mens:** the email helps broadly; targeting the top 30% by the selected model is worse
+  than emailing everyone (difference [−$2,265, +$179]). Emailing everyone or the rule is
+  the sensible default.
+- **Profit rankings depend on the email cost assumption** (see `results/policy.json`,
+  `profit_by_cost_per_email`). Comparing email-everyone, the rule and the model top 30% for
+  Womens: at $0.02 per email, emailing everyone has the highest point estimate ($1,414 vs
+  $1,205 and $1,166); at $0.25, only the top-30% policy stays profitable ($476 vs −$64 and −$886).
+
+### 4. Observational benchmark (Mens email → visit)
+
+Randomization is broken on purpose: treated customers are kept with probability
+p(x) = sigmoid(1.2 · [z(log history) − z(recency)]), controls with 1 − p(x). This keeps the
+covariate distribution (and ATE) of the RCT, so the full-RCT estimate, **7.66 pp
+(SE 0.34)**, is the empirical benchmark. It is an estimate, not a known truth.
+100 confounded samples of ~21,000 customers; max |SMD| 1.13 before and 0.031 after IPW weighting.
+
+| Estimator | Mean (pp) | Bias vs RCT (pp) ± MC SE | RMSE (pp) | 95% CI coverage |
+|---|---|---|---|---|
+| Naive difference | 12.01 | +4.35 ± 0.03 (+57%) | 4.36 | 0% |
+| Regression (Lin, with interactions) | 7.11 | −0.55 ± 0.05 (−7.2%) | 0.77 | 89% |
+| PS matching (Abadie–Imbens SE) | 7.55 | −0.11 ± 0.10 (−1.4%) | 1.00 | 91% |
+| IPW (Hajek) | 7.51 | −0.15 ± 0.08 (−2.0%) | 0.76 | 95% |
+| AIPW (cross-fitted) | 7.52 | −0.14 ± 0.08 (−1.8%) | 0.76 | 95% |
+| DML, partially linear | 7.26 | −0.40 ± 0.05 (−5.2%) | 0.64 | 94% |
+
+- **The naive comparison is badly biased** (+57%, never covers the benchmark).
+- **IPW, AIPW and matching land within ~2% of the RCT**, with IPW/AIPW at nominal coverage.
+- **DML-PLR's bias is mostly an estimand mismatch, not an estimation error.** With
+  heterogeneous effects, the partially linear model estimates an overlap-weighted average
+  E[e(1−e)τ(X)] / E[e(1−e)], not the ATE. Its RCT analogue is 7.41 pp, and the DML mean
+  (7.26) is within 0.15 pp of it: the same gap as IPW and AIPW have to the ATE.
+- **Linear regression adjustment is the most biased adjusted method** (−0.55 pp, 10 MC SEs):
+  with propensities spanning 0.02–0.99, a linear outcome model must extrapolate into
+  regions with few comparable customers.
+
+![Observational benchmark](results/figures/observational_benchmark.png)
+
+### 5. Extension B: causal robustness with known truth
+
+**Question.** The benchmark above compares against an RCT *estimate*. With a known truth,
+how do the same six estimators degrade under (1) stronger confounding, (2) poor overlap,
+and (3) an unobserved confounder?
+
+**Design.** Real Hillstrom covariates, simulated treatment and visit-like outcomes with
+explicit potential-outcome probabilities (`upliftlab/simulation.py`). The effect grows with
+the same index that drives targeting. Two estimands are computed exactly: the **ATE**
+(6.75 pp in every scenario) and the **overlap-weighted ATE (OATE)**,
+E[e(1−e)τ(X)] / E[e(1−e)], which partially linear DML estimates. DML is scored against the
+OATE and every other estimator against the ATE. 200 samples of n = 10,000 per setting,
+13 settings; bias reported ± Monte Carlo SE.
+
+| Setting (IPW ESS / n) | Estimator (target) | Bias (pp) | RMSE (pp) | 95% coverage |
+|---|---|---|---|---|
+| Moderate confounding, γ = 0.5 (0.85) | Regression (ATE) | −0.19 ± 0.05 | 0.78 | 96% |
+| | Matching / IPW / AIPW (ATE) | −0.02 ± 0.07 / −0.02 ± 0.05 / −0.02 ± 0.05 | 0.94 / 0.76 / 0.76 | 94% / 96% / 96% |
+| | DML-PLR (OATE) | −0.03 ± 0.05 | 0.74 | 97% |
+| | DML-PLR scored vs ATE | −0.31 ± 0.05 | 0.80 | 96% |
+| Strong confounding, γ = 1.0 (0.50) | Naive (ATE) | +9.24 ± 0.06 | 9.27 | 0% |
+| | Regression (ATE) | −0.58 ± 0.06 | 1.07 | 92% |
+| | Matching / IPW / AIPW (ATE) | −0.05 ± 0.08 / −0.03 ± 0.07 / −0.04 ± 0.07 | 1.19 / 1.03 / 1.02 | 94% / 94% / 94% |
+| | DML-PLR (OATE) | −0.07 ± 0.06 | 0.87 | 94% |
+| | DML-PLR scored vs ATE | −0.80 ± 0.06 | 1.18 | 86% |
+| Poor overlap, η = 3 (0.13) | Regression (ATE) | +0.06 ± 0.11 | 1.58 | 93% |
+| | Matching / IPW / AIPW (ATE) | +0.28 ± 0.19 / +0.25 ± 0.14 / +0.12 ± 0.15 | 2.73 / 1.98 / 2.06 | 90% / 96% / 96% |
+| | DML-PLR (OATE) | +0.13 ± 0.11 | 1.56 | 94% |
+| Unobserved confounder, ρ = 0.5 (0.86) | All adjusted estimators | +3.0 to +3.4 | 3.1 to 3.5 | 0–4% |
+
+Findings:
+- **With measured confounders, IPW, AIPW and matching stay unbiased** across all confounding
+  strengths (|bias| ≤ 0.07 pp for IPW and AIPW, ≤ 0.14 pp for matching, at γ ≤ 1);
+  stronger confounding costs precision, not validity
+  (IPW effective sample size falls to 50% of n at γ = 1).
+- **Linear regression adjustment becomes biased as confounding grows** (−0.58 pp, −9% of
+  the ATE, at γ = 1): the linear outcome model is misspecified and extrapolates.
+- **DML-PLR is unbiased for its own target, the OATE, in every identified setting**
+  (|bias| ≤ 0.13 pp). Scored against the ATE it is biased by up to −0.80 pp (−12%) with 86%
+  coverage. That is a difference of estimand, not an estimation failure. Its low RMSE
+  under poor overlap comes from estimating that different, overlap-weighted quantity.
+- **Poor overlap inflates variance, mostly for weighting and matching.** At η = 3 the IPW
+  ESS is 13% of n; RMSE rises 2.6x for IPW and 3x for matching relative to η = 0, while
+  coverage of IPW/AIPW stays at 96%.
+- **No adjustment method survives an unobserved confounder.** At ρ = 0.5 every adjusted
+  estimator is biased by about +3.1 to +3.4 pp (+46% to +50% of the ATE), with 0–4% coverage. More
+  flexible models (AIPW, DML) do not help: identification fails, not estimation.
+
+![Robustness](results/figures/robustness.png)
+![Estimand and ESS](results/figures/robustness_estimand_ess.png)
+
+**Verification of the matching standard errors.** `observational.matching` implements the
+Abadie–Imbens (2006) ATE variance for one match with replacement. Two departures from that
+theory: the matching variable is an *estimated* propensity score, and no bias correction
+is applied. With fresh outcomes in every replication, the AI standard error averaged
+**0.93 of the true Monte Carlo SD** (range 0.83–0.98) over the 10 identified settings, with
+mean coverage of 92.7% (89.5–94.5%), versus 0.995 and 95.0% for IPW. So the AI SE is usable but
+slightly anti-conservative here, which explains why Part 1's matching coverage (91%) falls
+short of 95%. It is not the conservative behavior that large-sample theory for
+estimated propensity scores predicts.
+
+**Verification of policy-evaluation probabilities.** Each arm was assigned with probability
+1/3, so within an {email, control} pair P(T = 1) = 1/2 exactly. The stratified holdout
+keeps 30.0% of every (arm, conversion) stratum (37/122 = 30.3% is integer rounding), so
+selection into the holdout does not depend on treatment or outcome. In a simulation with
+known policy value 0.00996, the e = 1/2 estimator averaged 0.00989 (MC SE 0.00005).
+
+### 6. Extension A: Bayesian hierarchical subgroup lift
+
+**Question.** Can partial pooling improve subgroup lift estimates when segments are small
+and conversions rare?
+
+**Setup.** 19 segments (past-spend tier x purchase channel) with 114–3,840 customers per arm
+and 0–36 conversions per cell. Three estimators of each segment's conversion lift:
+complete pooling (one overall lift), no pooling (per-segment difference, Agresti–Caffo CI),
+and a hierarchical logistic model with segment-specific baselines and effects (PyMC, NUTS,
+non-centered; `upliftlab/bayes.py`). Lifts are reported on the probability scale.
+
+**Real data, Womens email.**
+- Raw segment lifts range from −0.73 to +2.11 pp; hierarchical posterior means range from
+  +0.18 to +0.73 pp. The SD of segment estimates shrinks from 0.69 to 0.16 pp, and the
+  median interval width from 2.4 to 1.1 pp. The smallest segments shrink the most.
+- 3 of 19 raw intervals exclude zero; 14 of 19 segments have P(lift > 0) > 0.95 under the
+  default prior. The posterior of the between-segment effect SD (log-odds) is 0.22
+  [0.01, 0.55]: the data cannot distinguish "no heterogeneity" from moderate heterogeneity.
+- **Diagnostics:** max R-hat 1.004, min bulk ESS 1,191, 0 divergences. **Posterior predictive
+  checks:** all 38 observed cells lie within their 95% predictive intervals; the model
+  reproduces the observed between-segment spread of lifts (predictive p = 0.54).
+- **Prior sensitivity:** loose or fully widened priors change segment means by at most
+  0.07 pp. A tight prior on effect heterogeneity (σ_β ~ HalfNormal(0.1)) moves them by up to
+  0.21 pp and raises the count with P(lift > 0) > 0.95 from 11 (loose) or 14 (default) to 19.
+  **Segment-level "significance" depends on the prior; point estimates largely do not.**
+- Mens email: segment estimates shrink similarly (SD 0.67 → 0.22 pp); all 19 segments have
+  P(lift > 0) > 0.95, consistent with a strong, broad effect.
+
+![Shrinkage](results/figures/bayes_shrinkage_womens.png)
+
+**Semi-synthetic evaluation** (real segment sizes, known effects, 100 replications per truth):
+
+| Truth | Method | RMSE (pp) | Coverage | Mean width (pp) |
+|---|---|---|---|---|
+| Exchangeable effects (model's assumption) | No pooling | 0.96 | 97% | 3.17 |
+| | Complete pooling | 0.61 | 31% | 0.33 |
+| | Hierarchical | **0.44** | 91% | 1.38 |
+| Three large-effect outlier segments | No pooling | 0.94 | 98% | 3.18 |
+| | Complete pooling | 1.17 | 28% | 0.34 |
+| | Hierarchical | **0.63** | 96% | 1.76 |
+
+- **Partial pooling cut RMSE by 54% (exchangeable) and 33% (outliers) relative to no
+  pooling**, with intervals 45–55% as wide.
+- **The cost of shrinkage falls on unusual segments.** In the outlier regime, the outlier
+  segments' hierarchical estimates are biased by −0.82 pp with 84% coverage, while no pooling
+  is nearly unbiased there (−0.10 pp, 98% coverage).
+- **Coverage is slightly below nominal for small segments** under the exchangeable truth
+  (89% vs 93% for large segments).
+- Sampler health across 200 fits: max R-hat 1.03; one fit had a single divergence.
+
+### 7. Criteo: transfer to advertising incrementality (2% sample)
+
+**Sampling limitations, stated before any causal claim.** The release pools several
+incrementality tests and was *"sub-sampled non-uniformly so that the original incrementality
+level cannot be deduced"* (dataset documentation); the subsampling rule is not published.
+Incrementality differs by advertiser, and the advertiser is not given (v1 leaked it through
+features; v2.1 is the corrected release). Features are anonymized random projections.
+Consequently: (i) absolute lifts here are **not** the campaigns' real incrementality and are
+not business numbers; (ii) causal comparisons *within* this dataset rely on randomization
+holding in the pooled file, which the checks below test.
+
+**Randomization checks.** Treated share 84.98% (documented 85%). Max |SMD| = 0.055 (f3).
+A cross-validated classifier predicts treatment from features slightly better than chance:
+AUC 0.509 vs a permutation 95th percentile of 0.502. **Treatment probability is not constant
+across feature space in the pooled file**, consistent with tests whose treatment ratios
+differ being pooled. Estimated propensities range from 0.81 to 0.93, so overlap is good.
+
+| Outcome | Raw ITT [95% CI] | Lin-adjusted ITT | AIPW-adjusted ITT [95% CI] | CACE of exposure: raw / AIPW |
+|---|---|---|---|---|
+| Visit (base 4.7%) | +1.17 pp [0.97, 1.37] | +0.90 pp | +0.83 pp [0.65, 1.00] | +31.9 pp / +23.3 pp |
+| Conversion (base 0.29%) | +0.133 pp [0.087, 0.179] | +0.117 pp | +0.115 pp [0.068, 0.162] | +3.6 pp / +3.2 pp |
+
+- **Covariate adjustment changes the answer.** The pooled difference in means for visits is
+  41% larger than the AIPW estimate (+1.17 vs +0.83 pp, a gap of about three standard
+  errors); for conversions it is 16% larger. The adjusted estimates remove the
+  advertiser-mix bias only to the extent the features identify the advertiser.
+- **ITT vs effect of exposure.** Only 3.6% of treated users were actually shown an ad, and
+  no control user was. Under the exclusion restriction, the Wald/IV estimator gives the
+  effect of exposure among users who would be exposed (CACE), about 28x the ITT.
+- Lin adjustment reduced the visit ITT variance by 19% (vs ≤ 3% on Hillstrom): the
+  anonymized features are much more predictive of ad response than Hillstrom's covariates.
+
+**Uplift models** (same protocol; holdout = 83,901 users, 3,946 visits, 244 conversions;
+baseline = a *response* model that ranks users by predicted outcome, ignoring treatment):
+
+| Holdout Qini [95% CI] | S-learner | T-learner | X-learner | Response model |
+|---|---|---|---|---|
+| Visit | 0.089 [0.051, 0.126] | 0.066 [0.031, 0.102] | 0.069 [0.035, 0.101] | 0.088 [0.051, 0.126] |
+| Conversion | 0.265 [0.083, 0.467] | 0.007 [−0.143, 0.188] | 0.126 [−0.051, 0.312] | 0.273 [0.091, 0.474] |
+
+- Unlike Hillstrom, **targetable heterogeneity is clearly present**: visit Qini intervals
+  exclude zero for every model.
+- **The response model is as good as the best uplift model.** Users most likely to visit are
+  also those the ad moves most. The selected S-learner's Qini minus the response model's:
+  visit [−0.004, +0.007], conversion [−0.013, −0.003] (slightly *worse*).
+- The T-learner is weakest on the rare conversion outcome, where each arm model sees
+  few events (the 15% control arm has 53 conversions in training).
+- Caveat: Qini evaluation assumes randomization within the evaluation sample; the slight
+  feature-dependence of treatment found above could bias these curves a little.
+
+![Criteo Qini](results/figures/criteo_qini_visit.png)
+
+## Comparison with the reference repository
+
+This project re-implements, independently, the core Hillstrom analyses of
+[PremSundarB/email-uplift-experimentation](https://github.com/PremSundarB/email-uplift-experimentation)
+(that repository has no license, so no code was reused). Differences:
+
+| Topic | Reference | This project | Why |
+|---|---|---|---|
+| A/B effects, SRM, balance, CUPED | — | Identical point estimates (e.g. +7.66 pp, +0.68 pp, +$0.77) | Same data and estimators; validates the pipeline |
+| Uplift evaluation | 5-fold OOF on all data | Cross-fitting on 70% + untouched 30% holdout | Selection and evaluation on separate data |
+| Best Womens conversion Qini | 0.102 [0.037, 0.171] (causal forest) | 0.054 [−0.029, 0.137] cross-fitted; 0.067 [−0.057, 0.180] holdout | Less training data per fit and a different evaluation sample. The reference's own per-fold Qinis range from −0.008 to 0.162. Both projects agree that ML does not beat the rule. |
+| Policy values | Same data as model selection | Holdout only | Avoids optimistic bias from choosing the best of five models |
+| Matching coverage | 51% | 91% (Part 1); 93% on average with known truth | Abadie–Imbens standard errors instead of naive ones; still slightly anti-conservative (Extension B) |
+| DML bias | −6%, unexplained | −5.2%, explained as estimand mismatch | PLR targets an overlap-weighted effect; confirmed with known truth in Extension B |
+| Regression adjustment | −4% bias, 95% coverage | −7.2% bias, 89% coverage | Lin interactions with a linear outcome model; extrapolation under poor overlap |
+| Criteo uplift | Full 14M rows, T/X-learner visit Qini 0.083 / 0.085 (held-out) | 2% sample, holdout T/X-learner 0.066 / 0.069, CIs [0.031, 0.102] / [0.035, 0.101] | Consistent given the 50x smaller sample |
+| Criteo ITT | Overall ATE reported as a raw difference | Raw and covariate-adjusted ITT; CACE of exposure | Treatment is slightly predictable from features in the pooled file |
+| Scope | + PySpark, FastAPI, Docker | No serving or Spark infrastructure | Deliberately out of scope |
+
+## Limitations
+
+- **Rare outcome.** 94–117 buyers per holdout comparison: uplift and policy intervals are
+  wide, and no ML model's advantage is statistically established.
+- **One 70/30 split.** Holdout numbers depend on that split. Extension C will quantify
+  variability across splits, seeds and sample sizes.
+- **Economic assumptions** (margin, cost per email) are not in the data; profit rankings
+  are sensitive to the email cost.
+- **Observational benchmark** uses selection on observed covariates by construction, and
+  its benchmark is itself an estimate. Extension B adds known truth, but its outcome model
+  is a choice; conclusions about *which* estimator wins depend on that design.
+- **Bayesian subgroups** use one segmentation (spend tier x channel). Segment-level
+  "probability of positive lift" is prior-sensitive (11–19 of 19 segments for Womens).
+- **Criteo** results come from a 2% sample of a release that was subsampled non-uniformly by
+  an unpublished rule and pools tests across advertisers; absolute lifts are not business
+  numbers, and covariate adjustment can only remove the advertiser mix the features reveal.
+
+## Repository layout
+
+```
+upliftlab/          library code (plain functions)
+  data.py           download, validation, features, train/holdout split
+  stats.py          A/B inference: Welch, bootstrap, Holm, SRM, SMD, power, CUPED, Lin
+  metrics.py        Qini / uplift curves, Qini coefficient, AUUC, uplift@k, bootstrap
+  learners.py       S-, T-, X-learner, causal forest (EconML), cross-fitting
+  policy.py         IPW policy value with known propensities
+  observational.py  confounded sampling, naive / regression / matching / IPW / AIPW / DML
+  simulation.py     semi-synthetic potential outcomes and exact estimands (Extension B)
+  bayes.py          hierarchical logistic model (PyMC), pooling baselines (Extension A)
+  criteo.py         Criteo sampling, validation, CACE
+experiments/        one script per analysis -> results/*.json and results/figures/
+docs/methodology.md mathematical details
+tests/              unit tests (simulated data with known answers)
+```
+
+## Reproduce
+
+```bash
+python -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python -m experiments.ab_test         # ~15 s
+.venv/bin/python -m experiments.uplift          # ~1.5 min
+.venv/bin/python -m experiments.policy          # needs uplift results
+.venv/bin/python -m experiments.observational   # ~1 min (parallel)
+.venv/bin/python -m experiments.robustness      # ~6 min (parallel)
+.venv/bin/python -m experiments.bayes_subgroups # ~4 min (MCMC, parallel)
+.venv/bin/python -m experiments.criteo          # ~3.5 min; downloads 311 MB on first run
+.venv/bin/python -m pytest
+```
+
+All randomness is seeded. See `docs/methodology.md` for the mathematics.
