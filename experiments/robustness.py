@@ -109,24 +109,24 @@ def plot(table: pd.DataFrame) -> None:
     plt.close(fig)
 
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.4))
-    for s, knob, ls in [("confounding", "gamma", "-"), ("overlap", "eta", "--")]:
+    for s, knob, ls, mk in [("confounding", "gamma", "-", "o"), ("overlap", "eta", "--", "s")]:
         d = table[(table["scenario"] == s) & (table["estimator"] == "dml_plr")]
         for target, color in [("ate", "#c53030"), ("oate", "#2b6cb0")]:
             dd = d[d["target"] == target].sort_values(knob)
-            axes[0].plot(dd[knob], dd["bias"] * 100, ls=ls, marker="o", ms=3, color=color,
+            axes[0].plot(dd[knob], dd["bias"] * 100, ls=ls, marker=mk, ms=3, color=color,
                          label=f"vs {target.upper()}, {s} ({knob})")
         e = table[(table["scenario"] == s) & (table["estimator"] == "ipw")].sort_values(knob)
-        axes[1].plot(e[knob], e["ess_share"], ls=ls, marker="o", ms=3, color="k", label=f"{s} ({knob})")
+        axes[1].plot(e[knob], e["ess_share"], ls=ls, marker=mk, ms=3, color="k", label=f"{s} ({knob})")
     axes[0].axhline(0, color="grey", lw=0.8)
     axes[0].set_xlabel("gamma or eta")
     axes[0].set_ylabel("DML-PLR bias (pp)")
     axes[0].set_title("DML-PLR is unbiased for the OATE, not the ATE")
-    axes[0].legend(fontsize=7)
+    axes[0].legend(fontsize=7, handlelength=4)
     axes[1].set_xlabel("gamma or eta")
     axes[1].set_ylabel("Kish ESS of IPW weights / n")
     axes[1].set_ylim(0, 1.05)
     axes[1].set_title("Effective sample size of inverse-propensity weights")
-    axes[1].legend(fontsize=7)
+    axes[1].legend(fontsize=7, handlelength=4)
     fig.tight_layout()
     fig.savefig(data.FIG_DIR / "robustness_estimand_ess.png", dpi=150)
     plt.close(fig)
