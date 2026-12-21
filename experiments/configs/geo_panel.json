@@ -1,0 +1,19 @@
+{
+  "n_geos": 30,
+  "n_weeks": 52,
+  "treatment_start": 33,
+  "n_treated": 10,
+  "selection_strength": 1.0,
+  "customers_per_geo": 2000,
+  "composition_sd": 0.5,
+  "population_median": 50000,
+  "population_log_sd": 0.6,
+  "geo_effect_sd": 0.15,
+  "trend": 0.10,
+  "season_amplitude": 0.10,
+  "week_shock_sd": 0.03,
+  "noise_sd": 0.05,
+  "noise_ar": 0.5,
+  "effect_logit": 0.10,
+  "seed": 2026
+}

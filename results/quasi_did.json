@@ -1,0 +1,292 @@
+{
+  "calibration": {
+    "logit_coefficients": {
+      "const": -5.48565698850328,
+      "zh": 0.20141548894069636,
+      "zr": -0.38663930932623697,
+      "mens": 0.2805868400956562,
+      "womens": 0.21050024406957252,
+      "phone": -0.07171828227309907,
+      "multi": -0.21536884363258893
+    },
+    "control_conversion_rate": 0.005726086548390125,
+    "control_converters": 122,
+    "average_order_value": 114.00270491803279
+  },
+  "config": {
+    "n_geos": 30,
+    "n_weeks": 52,
+    "treatment_start": 33,
+    "n_treated": 10,
+    "selection_strength": 1.0,
+    "customers_per_geo": 2000,
+    "composition_sd": 0.5,
+    "population_median": 50000,
+    "population_log_sd": 0.6,
+    "geo_effect_sd": 0.15,
+    "trend": 0.1,
+    "season_amplitude": 0.1,
+    "week_shock_sd": 0.03,
+    "noise_sd": 0.05,
+    "noise_ar": 0.5,
+    "effect_logit": 0.1,
+    "seed": 2026
+  },
+  "single_panel": {
+    "att": {
+      "equal": 0.0003317408080541213,
+      "population": 0.0003332920953682379,
+      "incremental_conversions": 3753.2156176255417
+    },
+    "cell_means": {
+      "0": {
+        "0": 0.002885908325899816,
+        "1": 0.0036544535490210103
+      },
+      "1": {
+        "0": 0.0027286487960204654,
+        "1": 0.0038342157709885523
+      }
+    },
+    "estimates": {
+      "before_after": 0.00017976222196754198,
+      "treated_vs_control_post": 0.0011055669749680868,
+      "did_2x2": 0.00033702175184689275,
+      "did_market": 0.0003370217518468921,
+      "se_market_welch": 2.98690644148523e-05,
+      "df_market_welch": 20.211735673456243,
+      "twfe": 0.00033702175184689145,
+      "se_twfe_cluster": 2.991776768296372e-05,
+      "se_twfe_iid": 3.216589703354108e-05,
+      "twfe_pop": 0.0003258482733815571,
+      "se_twfe_pop_cluster": 3.159347280522016e-05
+    },
+    "interaction_regression": {
+      "estimate": 0.00033702175184689037,
+      "se": 2.915826013421325e-05,
+      "ci": [
+        0.00027738641390738115,
+        0.0003966570897863996
+      ],
+      "p_value": 2.2405292978364925e-12,
+      "n_clusters": 30
+    },
+    "market_level": {
+      "estimate": 0.0003370217518468921,
+      "se": 2.98690644148523e-05,
+      "df": 20.211735673456243,
+      "ci": [
+        0.00027475779212559096,
+        0.00039928571156819324
+      ],
+      "p_value": 3.537580438797551e-10
+    },
+    "wild_bootstrap_p": 0.0001,
+    "treated_vs_control_pre": {
+      "baseline_propensity": {
+        "0": 0.0027453141914037054,
+        "1": 0.0031819200609601228
+      },
+      "eligibility_score": {
+        "0": 0.3971066775997329,
+        "1": 0.786996145023718
+      },
+      "population": {
+        "0": 59440.75,
+        "1": 56305.2
+      }
+    },
+    "rate_range": [
+      0.0015722596841926677,
+      0.006117751902837106
+    ]
+  },
+  "monte_carlo": {
+    "effect": {
+      "config": {
+        "n_geos": 30,
+        "n_weeks": 52,
+        "treatment_start": 33,
+        "n_treated": 10,
+        "selection_strength": 1.0,
+        "customers_per_geo": 2000,
+        "composition_sd": 0.5,
+        "population_median": 50000,
+        "population_log_sd": 0.6,
+        "geo_effect_sd": 0.15,
+        "trend": 0.1,
+        "season_amplitude": 0.1,
+        "week_shock_sd": 0.03,
+        "noise_sd": 0.05,
+        "noise_ar": 0.5,
+        "effect_logit": 0.1,
+        "seed": 2026
+      },
+      "reps": 500,
+      "seconds": 8.282292374999088,
+      "mean_att_equal": 0.00033933028773430924,
+      "mean_att_population": 0.00033895603720683176,
+      "estimators": {
+        "before_after": {
+          "bias": -0.00018368530959407965,
+          "mc_se_of_bias": 1.8336774090397252e-06,
+          "sd": 4.254104842139904e-05,
+          "rmse": 0.00018819701646955987
+        },
+        "treated_vs_control_post": {
+          "bias": 0.0005416747703702779,
+          "mc_se_of_bias": 1.2535453366378242e-05,
+          "sd": 0.0002916460615622944,
+          "rmse": 0.0006097730846920964
+        },
+        "did_market": {
+          "bias": 1.992590690987853e-06,
+          "mc_se_of_bias": 1.7641977758823297e-06,
+          "sd": 4.3376790395355285e-05,
+          "rmse": 3.945953522386525e-05
+        },
+        "twfe": {
+          "bias": 1.992590690987597e-06,
+          "mc_se_of_bias": 1.7641977758823323e-06,
+          "sd": 4.3376790395355265e-05,
+          "rmse": 3.94595352238653e-05
+        },
+        "twfe_pop": {
+          "bias": 3.985022033792998e-06,
+          "mc_se_of_bias": 1.7115815540577698e-06,
+          "sd": 4.298662791470156e-05,
+          "rmse": 3.8440949484749096e-05
+        }
+      },
+      "coverage": {
+        "did_market_welch_t": {
+          "coverage": 0.966,
+          "mc_se": 0.008104813384649892
+        },
+        "twfe_cluster_t": {
+          "coverage": 0.96,
+          "mc_se": 0.008763560920082661
+        },
+        "twfe_iid_normal": {
+          "coverage": 0.898,
+          "mc_se": 0.013534843922262271
+        },
+        "twfe_pop_cluster_t": {
+          "coverage": 0.952,
+          "mc_se": 0.009559916317625384
+        }
+      },
+      "sd_over_mean_se": {
+        "twfe_cluster": 0.9828122438000487,
+        "twfe_iid": 1.2734516141380139
+      },
+      "rejection_rate_p05": {
+        "did_market_welch_t": {
+          "rate": 1.0,
+          "mc_se": 0.0
+        },
+        "twfe_cluster_t": {
+          "rate": 1.0,
+          "mc_se": 0.0
+        },
+        "twfe_iid_normal": {
+          "rate": 1.0,
+          "mc_se": 0.0
+        }
+      }
+    },
+    "null": {
+      "config": {
+        "n_geos": 30,
+        "n_weeks": 52,
+        "treatment_start": 33,
+        "n_treated": 10,
+        "selection_strength": 1.0,
+        "customers_per_geo": 2000,
+        "composition_sd": 0.5,
+        "population_median": 50000,
+        "population_log_sd": 0.6,
+        "geo_effect_sd": 0.15,
+        "trend": 0.1,
+        "season_amplitude": 0.1,
+        "week_shock_sd": 0.03,
+        "noise_sd": 0.05,
+        "noise_ar": 0.5,
+        "effect_logit": 0.0,
+        "seed": 2026
+      },
+      "reps": 500,
+      "seconds": 4.727404332999868,
+      "mean_att_equal": 0.0,
+      "mean_att_population": 0.0,
+      "estimators": {
+        "before_after": {
+          "bias": -0.00018308509312189668,
+          "mc_se_of_bias": 1.853701665273929e-06,
+          "sd": 4.1450029335570666e-05,
+          "rmse": 0.00018770940318883715
+        },
+        "treated_vs_control_post": {
+          "bias": 0.0005411406208435123,
+          "mc_se_of_bias": 1.2594633672933883e-05,
+          "sd": 0.0002816245704438802,
+          "rmse": 0.0006099073252611798
+        },
+        "did_market": {
+          "bias": 1.9222272904253957e-06,
+          "mc_se_of_bias": 1.7793856864403932e-06,
+          "sd": 3.978827353070845e-05,
+          "rmse": 3.979491745046623e-05
+        },
+        "twfe": {
+          "bias": 1.922227290425123e-06,
+          "mc_se_of_bias": 1.7793856864403945e-06,
+          "sd": 3.978827353070848e-05,
+          "rmse": 3.9794917450466244e-05
+        },
+        "twfe_pop": {
+          "bias": 4.295590858339313e-06,
+          "mc_se_of_bias": 1.7206629919955568e-06,
+          "sd": 3.8475194164702417e-05,
+          "rmse": 3.867598719750764e-05
+        }
+      },
+      "coverage": {
+        "did_market_welch_t": {
+          "coverage": 0.952,
+          "mc_se": 0.009559916317625384
+        },
+        "twfe_cluster_t": {
+          "coverage": 0.95,
+          "mc_se": 0.00974679434480897
+        },
+        "twfe_iid_normal": {
+          "coverage": 0.892,
+          "mc_se": 0.013880633991284403
+        },
+        "twfe_pop_cluster_t": {
+          "coverage": 0.946,
+          "mc_se": 0.010107818755794947
+        }
+      },
+      "sd_over_mean_se": {
+        "twfe_cluster": 0.999882889988891,
+        "twfe_iid": 1.1762530058914955
+      },
+      "rejection_rate_p05": {
+        "did_market_welch_t": {
+          "rate": 0.048,
+          "mc_se": 0.009559916317625379
+        },
+        "twfe_cluster_t": {
+          "rate": 0.05,
+          "mc_se": 0.009746794344808964
+        },
+        "twfe_iid_normal": {
+          "rate": 0.108,
+          "mc_se": 0.013880633991284405
+        }
+      }
+    }
+  }
+}

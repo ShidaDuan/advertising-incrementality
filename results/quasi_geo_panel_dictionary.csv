@@ -1,0 +1,21 @@
+column,frame,description
+geo_id,panel,simulated market identifier
+week,panel,"simulated week, 1..52"
+population,panel,simulated eligible customers in the market (constant over weeks)
+treated,panel,market is in the campaign group (simulated assignment)
+post,panel,week is on or after the launch week
+treatment,panel,campaign running in this market-week = treated x post
+treatment_start,panel,launch week (common to all treated markets)
+conversion_count,panel,"simulated conversions, Binomial(population, rate)"
+conversion_rate,panel,conversion_count / population
+revenue,panel,conversion_count x Hillstrom control-arm average order value
+baseline_propensity,panel,mean calibrated weekly conversion probability of the market's (real) Hillstrom customers; pre-treatment
+eligibility_score,panel,"pre-treatment campaign score in (0, 1); drives assignment"
+seasonality,truth,common seasonal component of the rate
+trend,truth,common linear trend of the rate
+week_shock,truth,common week-specific shock
+geo_effect,truth,market-specific random level effect alpha_g
+noise,truth,market-week AR(1) shock e_gt
+true_y0,truth,"expected rate without the campaign, Y_gt(0)"
+true_y1,truth,"expected rate with the campaign, Y_gt(1)"
+true_treatment_effect,truth,Y_gt(1) - Y_gt(0) = tau_g
