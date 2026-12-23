@@ -38,6 +38,26 @@ Data-generating process (market g = 1..G, week t = 1..T)
      Binomial(N_g, Y_gt(D_gt)), i.e. market-level binomial sampling around the expected
      rate. Revenue = count * average order value.
 
+Phase 2 scenario settings (all neutral by default; each changes one assumption)
+  trend_by_baseline      kappa: Y(0) gets + m kappa z(b_g) (t-1)/(T-1). High-baseline markets,
+                         which are more likely to be treated, trend up faster -> parallel
+                         trends fails through selection.
+  time_scale = "logit"   the common time components and market shocks act on the log-odds:
+                         Y(0) = sigmoid(logit(b_g + alpha_g) + (lambda_t + e_gt) / (m (1 - m))).
+                         Parallel trends then holds for log-odds, not for rates.
+  effect_by_eligibility  c: market effect uses logit effect effect_logit + c z(logit E_g), so
+                         markets chosen for the campaign respond more (ATT != ATE).
+  effect_decay           r: effect k weeks after launch is tau_g r^k (r = 1: persistent).
+  shock_size, shock_target
+                         one market's Y(0) (and Y(1)) shifts by shock_size x its own level
+                         (b_g + alpha_g) from launch on: "random" = a random market, random
+                         sign (mean zero);
+                         "treated" = a random treated market, positive (correlated with
+                         treatment, e.g. a local event timed with the launch).
+  spillover_share        s: after launch, control markets receive s times their own effect
+                         (interference; Y(0) is defined as "no campaign anywhere").
+Scenario randomness uses a separate generator, so every scenario shares the baseline draws.
+
 The expected potential outcomes are conditional on the drawn markets and shocks; only the
 binomial draw is "sampling noise". The sample ATT over treated market-weeks is therefore
 known exactly.
@@ -60,6 +80,9 @@ DEFAULTS = {
     "population_median": 50_000, "population_log_sd": 0.6,
     "geo_effect_sd": 0.15, "trend": 0.10, "season_amplitude": 0.10, "week_shock_sd": 0.03,
     "noise_sd": 0.05, "noise_ar": 0.5, "effect_logit": 0.10, "seed": 2026,
+    # Phase 2 scenario settings; these defaults reproduce the Phase 1 baseline exactly.
+    "trend_by_baseline": 0.0, "time_scale": "rate", "effect_by_eligibility": 0.0,
+    "effect_decay": 1.0, "shock_size": 0.0, "shock_target": "random", "spillover_share": 0.0,
 }
 
 # Columns an estimator may use, and ground truth kept in a separate frame.
@@ -67,7 +90,7 @@ PANEL_COLUMNS = ["geo_id", "week", "population", "treated", "post", "treatment",
                  "treatment_start", "conversion_count", "conversion_rate", "revenue",
                  "baseline_propensity", "eligibility_score"]
 TRUTH_COLUMNS = ["geo_id", "week", "seasonality", "trend", "week_shock", "geo_effect",
-                 "noise", "true_y0", "true_y1", "true_treatment_effect"]
+                 "noise", "true_y0", "true_y1", "true_treatment_effect", "true_spillover"]
 
 
 def load_config(path: Path | str | None = CONFIG_PATH, **overrides) -> dict:
@@ -83,6 +106,14 @@ def load_config(path: Path | str | None = CONFIG_PATH, **overrides) -> dict:
         raise ValueError("treatment_start must leave at least one pre and one post week")
     if not 0 < cfg["n_treated"] < cfg["n_geos"]:
         raise ValueError("need at least one treated and one control market")
+    if cfg["time_scale"] not in ("rate", "logit"):
+        raise ValueError("time_scale must be 'rate' or 'logit'")
+    if cfg["shock_target"] not in ("random", "treated"):
+        raise ValueError("shock_target must be 'random' or 'treated'")
+    if not 0 < cfg["effect_decay"] <= 1:
+        raise ValueError("effect_decay must be in (0, 1]")
+    if not 0 <= cfg["spillover_share"] <= 1:
+        raise ValueError("spillover_share must be in [0, 1]")
     return cfg
 
 
@@ -115,16 +146,19 @@ def simulate(customers: pd.DataFrame, aov: float, cfg: dict | None = None,
              seed: int | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Draw one panel. Returns (panel for estimators, ground truth)."""
     cfg = load_config(None) if cfg is None else cfg
-    rng = np.random.default_rng(cfg["seed"] if seed is None else seed)
+    seed = cfg["seed"] if seed is None else seed
+    rng = np.random.default_rng(seed)
+    rng_scenario = np.random.default_rng([seed, 1])   # scenario draws; baseline stream untouched
     G, T, start = cfg["n_geos"], cfg["n_weeks"], cfg["treatment_start"]
     l0, s = customers["l0"].to_numpy(), customers["s"].to_numpy()
 
     # 1-2. Market composition -> baseline rate b_g and campaign effect tau_g.
     tilt = rng.normal(0, cfg["composition_sd"], G)
-    base, tau = np.empty(G), np.empty(G)
+    base, tau, l0_geo = np.empty(G), np.empty(G), []
     for g in range(G):
         w = np.exp(tilt[g] * s)
         idx = rng.choice(len(l0), size=cfg["customers_per_geo"], p=w / w.sum())
+        l0_geo.append(l0[idx])
         mu0 = 0.5 * _sigmoid(l0[idx])
         mu1 = 0.5 * _sigmoid(l0[idx] + cfg["effect_logit"])
         base[g], tau[g] = mu0.mean(), (mu1 - mu0).mean()
@@ -141,13 +175,17 @@ def simulate(customers: pd.DataFrame, aov: float, cfg: dict | None = None,
     noise[:, 0] = rng.normal(0, sd, G)
     for t in range(1, T):
         noise[:, t] = ar * noise[:, t - 1] + rng.normal(0, sd * np.sqrt(1 - ar ** 2), G)
-    y0 = (base + geo_effect)[:, None] + (trend + season + shock)[None, :] + noise
-    y1 = y0 + tau[:, None]
-    if y0.min() <= 0 or y1.max() >= 1:
-        raise ValueError("expected rates left (0, 1); reduce the noise or effect settings")
+    frac = (weeks - 1) / (T - 1)
+    z = (base - base.mean()) / base.std()
+    if cfg["time_scale"] == "rate":
+        y0 = (base + geo_effect)[:, None] + (trend + season + shock)[None, :] + noise
+    else:
+        level = np.log((base + geo_effect) / (1 - base - geo_effect))
+        y0 = _sigmoid(level[:, None] + ((trend + season + shock)[None, :] + noise) / (m * (1 - m)))
+    if cfg["trend_by_baseline"]:
+        y0 = y0 + m * cfg["trend_by_baseline"] * z[:, None] * frac[None, :]
 
     # 4. Pre-treatment eligibility score and assignment.
-    z = (base - base.mean()) / base.std()
     elig_logit = z + rng.normal(0, 1, G)
     keys = cfg["selection_strength"] * elig_logit + rng.gumbel(size=G)
     treated = np.zeros(G, int)
@@ -155,10 +193,32 @@ def simulate(customers: pd.DataFrame, aov: float, cfg: dict | None = None,
     post = (weeks >= start).astype(int)
     D = treated[:, None] * post[None, :]
 
+    # Scenario changes that need the assignment.
+    if cfg["effect_by_eligibility"]:
+        ze = (elig_logit - elig_logit.mean()) / elig_logit.std()
+        for g in range(G):
+            mu0 = 0.5 * _sigmoid(l0_geo[g])
+            eff = cfg["effect_logit"] + cfg["effect_by_eligibility"] * ze[g]
+            tau[g] = (0.5 * _sigmoid(l0_geo[g] + eff) - mu0).mean()
+    if cfg["shock_size"]:
+        if cfg["shock_target"] == "random":
+            g, sign = rng_scenario.integers(G), rng_scenario.choice([-1.0, 1.0])
+        else:
+            g, sign = rng_scenario.choice(np.flatnonzero(treated)), 1.0
+        # Shock in proportion to the market's own level, so it is equally large for big
+        # and small markets and cannot push a low-rate market below zero.
+        y0[g] = y0[g] + sign * cfg["shock_size"] * (base[g] + geo_effect[g]) * post
+    profile = cfg["effect_decay"] ** np.maximum(weeks - start, 0)   # 1 before launch
+    effect = tau[:, None] * profile[None, :]
+    y1 = y0 + effect
+    spill = cfg["spillover_share"] * effect * ((1 - treated)[:, None] * post[None, :])
+    if y0.min() <= 0 or y1.max() >= 1:
+        raise ValueError("expected rates left (0, 1); reduce the noise or effect settings")
+
     # 5. Realized outcomes.
     population = np.round(np.exp(rng.normal(np.log(cfg["population_median"]),
                                             cfg["population_log_sd"], G))).astype(int)
-    rate = np.where(D == 1, y1, y0)
+    rate = np.where(D == 1, y1, y0) + spill
     counts = rng.binomial(population[:, None], rate)
 
     gg, tt = np.repeat(np.arange(G), T), np.tile(weeks, G)
@@ -172,7 +232,8 @@ def simulate(customers: pd.DataFrame, aov: float, cfg: dict | None = None,
     truth = pd.DataFrame({
         "geo_id": gg, "week": tt, "seasonality": season[tt - 1], "trend": trend[tt - 1],
         "week_shock": shock[tt - 1], "geo_effect": geo_effect[gg], "noise": noise.ravel(),
-        "true_y0": y0.ravel(), "true_y1": y1.ravel(), "true_treatment_effect": tau[gg]})
+        "true_y0": y0.ravel(), "true_y1": y1.ravel(), "true_treatment_effect": effect.ravel(),
+        "true_spillover": spill.ravel()})
     return panel[PANEL_COLUMNS], truth[TRUTH_COLUMNS]
 
 
@@ -186,5 +247,17 @@ def att(panel: pd.DataFrame, truth: pd.DataFrame) -> dict:
     cell = panel["treatment"].to_numpy() == 1
     eff = truth["true_treatment_effect"].to_numpy()[cell]
     pop = panel["population"].to_numpy()[cell]
+    post = panel["post"].to_numpy() == 1
+    control_post = post & (panel["treated"].to_numpy() == 0)
+    spill = truth["true_spillover"].to_numpy()[control_post].mean()
+    y0, y1 = truth["true_y0"].to_numpy()[cell], truth["true_y1"].to_numpy()[cell]
     return {"equal": eff.mean(), "population": np.sum(pop * eff) / pop.sum(),
-            "incremental_conversions": np.sum(pop * eff)}
+            "incremental_conversions": np.sum(pop * eff),
+            # Effect if every market had the campaign (equal weights, post weeks).
+            "ate_all_markets": truth["true_treatment_effect"].to_numpy()[post].mean(),
+            # Mean spillover received by control markets after launch.
+            "spillover_on_controls": spill,
+            # What DiD with contaminated controls converges to: direct ATT minus spillover.
+            "did_contrast_with_spillover": eff.mean() - spill,
+            # ATT on the log-odds scale (target of DiD on logit-transformed rates).
+            "att_log_odds": np.mean(np.log(y1 / (1 - y1)) - np.log(y0 / (1 - y0)))}

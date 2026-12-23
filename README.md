@@ -62,7 +62,7 @@ Detailed tables: [docs/results.md](docs/results.md) · Mathematics: [docs/method
 | Advertising incrementality | Criteo, 2% sample and all 14M rows | Randomization diagnostics, raw / Lin / AIPW ITT, CACE of exposure, uplift vs response model | [§7](docs/results.md#7-criteo-advertising-incrementality-from-a-2-sample-to-all-14m-users) |
 | Scaling | Criteo | PySpark data processing; single-node training benchmarks | [§8](docs/results.md#8-scaling-spark-data-processing-vs-single-node-model-training) |
 | Stability (Ext. C) | Hillstrom, Criteo 2% | 20 random splits: Qini spread, Kendall's W, top-30% overlap | [§9](docs/results.md#9-extension-c-lightweight-how-stable-are-model-rankings) |
-| Geo-experiment DiD (v1.1, Phase 1) | **Simulated** markets × weeks built on real Hillstrom customers | 2×2 DiD, interaction and two-way FE regressions, geo-clustered SEs, wild cluster bootstrap; validation Monte Carlo | [quasi_experimental.md](docs/quasi_experimental.md) |
+| Geo-experiment DiD (v1.1, Phases 1–2) | **Simulated** markets × weeks built on real Hillstrom customers | 2×2 DiD, interaction and two-way FE, geo-clustered SEs, wild cluster bootstrap; event study, Hotelling pre-trend test, placebo dates; 8 one-change robustness scenarios | [quasi_experimental.md](docs/quasi_experimental.md), [walkthrough](docs/phase1_walkthrough.md) |
 
 ## Data processing vs model training
 
@@ -99,6 +99,8 @@ python -m venv .venv
 .venv/bin/python -m experiments.criteo_full      # 15-21 min, peak 8-10 GB RAM
 .venv/bin/python -m experiments.scaling_plot
 .venv/bin/python -m experiments.geo_did          # ~20 s (simulated geo panel, DiD)
+.venv/bin/python -m experiments.geo_did_audit    # ~1 min
+.venv/bin/python -m experiments.geo_did_scenarios  # ~35 s
 ```
 
 Runtimes are for a 12-core Apple M4 Pro. All randomness is seeded; downloads are verified by
@@ -194,11 +196,12 @@ upliftlab/            library code (plain functions)
   criteo.py           Criteo download, sampling, validation, CACE
   spark_prep.py       PySpark: schema, validation, statistics, balance, split, Parquet
   bench.py            wall time and peak memory (Python + JVM)
-  quasi/              geo panel simulator (geo_panel.py) and difference-in-differences (did.py)
+  quasi/              geo panel simulator (geo_panel.py); DiD, event study, pre-trend tests (did.py)
 experiments/          one script per analysis -> results/*.json, results/figures/*.png
 docs/results.md       all result tables, comparisons and figures
 docs/methodology.md   estimators, estimands, and evaluation definitions
 docs/quasi_experimental.md  quasi-experimental chapter (simulated geographic panel)
+docs/phase1_walkthrough.md  first-principles walkthrough of the panel and DiD
 tests/                unit tests on simulated data with known answers
 LICENSE               MIT, covering the original code and docs only (see Data and licenses)
 ```

@@ -30,13 +30,24 @@
     "noise_sd": 0.05,
     "noise_ar": 0.5,
     "effect_logit": 0.1,
-    "seed": 2026
+    "seed": 2026,
+    "trend_by_baseline": 0.0,
+    "time_scale": "rate",
+    "effect_by_eligibility": 0.0,
+    "effect_decay": 1.0,
+    "shock_size": 0.0,
+    "shock_target": "random",
+    "spillover_share": 0.0
   },
   "single_panel": {
     "att": {
       "equal": 0.0003317408080541213,
       "population": 0.0003332920953682379,
-      "incremental_conversions": 3753.2156176255417
+      "incremental_conversions": 3753.2156176255417,
+      "ate_all_markets": 0.0003015924863161237,
+      "spillover_on_controls": 0.0,
+      "did_contrast_with_spillover": 0.0003317408080541213,
+      "att_log_odds": 0.09389843536548982
     },
     "cell_means": {
       "0": {
@@ -120,10 +131,17 @@
         "noise_sd": 0.05,
         "noise_ar": 0.5,
         "effect_logit": 0.1,
-        "seed": 2026
+        "seed": 2026,
+        "trend_by_baseline": 0.0,
+        "time_scale": "rate",
+        "effect_by_eligibility": 0.0,
+        "effect_decay": 1.0,
+        "shock_size": 0.0,
+        "shock_target": "random",
+        "spillover_share": 0.0
       },
       "reps": 500,
-      "seconds": 8.282292374999088,
+      "seconds": 8.543975124994176,
       "mean_att_equal": 0.00033933028773430924,
       "mean_att_population": 0.00033895603720683176,
       "estimators": {
@@ -213,10 +231,17 @@
         "noise_sd": 0.05,
         "noise_ar": 0.5,
         "effect_logit": 0.0,
-        "seed": 2026
+        "seed": 2026,
+        "trend_by_baseline": 0.0,
+        "time_scale": "rate",
+        "effect_by_eligibility": 0.0,
+        "effect_decay": 1.0,
+        "shock_size": 0.0,
+        "shock_target": "random",
+        "spillover_share": 0.0
       },
       "reps": 500,
-      "seconds": 4.727404332999868,
+      "seconds": 4.782632041009492,
       "mean_att_equal": 0.0,
       "mean_att_population": 0.0,
       "estimators": {

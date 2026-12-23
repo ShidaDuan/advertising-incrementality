@@ -1,0 +1,250 @@
+{
+  "composition": {
+    "draws_per_market": 2000,
+    "hillstrom_customers": 64000,
+    "with_replacement": true,
+    "share_unique_within_market": [
+      0.97,
+      0.9831166666666667,
+      0.991
+    ],
+    "distinct_customers_used": 38898,
+    "share_of_used_customers_in_2plus_markets": 0.38806622448454936,
+    "max_markets_sharing_one_customer": 8,
+    "kish_share_of_sampling_weights": [
+      0.5253262515150292,
+      0.889374815893744,
+      0.9989744486458628
+    ],
+    "tilt_range": [
+      -0.9481631747995328,
+      0.9123051524577178
+    ]
+  },
+  "logit_model": {
+    "model": "unpenalized maximum-likelihood logistic regression (statsmodels Logit)",
+    "sample": "Hillstrom control arm",
+    "n": 21306,
+    "events": 122,
+    "parameters_excluding_intercept": 6,
+    "events_per_parameter": 20.333333333333332,
+    "coefficients": {
+      "const": {
+        "estimate": -5.48565698850328,
+        "se": 0.3303925019854276,
+        "p_value": 6.579258482857544e-62
+      },
+      "zh": {
+        "estimate": 0.20141548894069636,
+        "se": 0.10722181368793585,
+        "p_value": 0.06031367412873238
+      },
+      "zr": {
+        "estimate": -0.38663930932623697,
+        "se": 0.10229878399534949,
+        "p_value": 0.00015713708403605105
+      },
+      "mens": {
+        "estimate": 0.2805868400956562,
+        "se": 0.28801016174756117,
+        "p_value": 0.32994459246056096
+      },
+      "womens": {
+        "estimate": 0.21050024406957252,
+        "se": 0.28546863428362,
+        "p_value": 0.4608883501550546
+      },
+      "phone": {
+        "estimate": -0.07171828227309907,
+        "se": 0.19695866019504313,
+        "p_value": 0.71576197688568
+      },
+      "multi": {
+        "estimate": -0.21536884363258893,
+        "se": 0.29254788673395254,
+        "p_value": 0.4616192060526626
+      }
+    },
+    "mcfadden_pseudo_r2": 0.018244562202421988,
+    "auc_in_sample": 0.6388447358971818,
+    "auc_5fold_out_of_fold": 0.6006125872913675,
+    "mean_predicted_vs_observed": [
+      0.005726086548390125,
+      0.005726086548390125
+    ],
+    "calibration_by_quintile": [
+      {
+        "quintile": 0,
+        "n": 4262,
+        "mean_predicted": 0.002640671018904051,
+        "observed": 0.003050211168465509,
+        "conversions": 13
+      },
+      {
+        "quintile": 1,
+        "n": 4261,
+        "mean_predicted": 0.003741205544330414,
+        "observed": 0.0030509270124383947,
+        "conversions": 13
+      },
+      {
+        "quintile": 2,
+        "n": 4261,
+        "mean_predicted": 0.005163541499835257,
+        "observed": 0.003989673785496362,
+        "conversions": 17
+      },
+      {
+        "quintile": 3,
+        "n": 4261,
+        "mean_predicted": 0.006965762907230077,
+        "observed": 0.007509974184463741,
+        "conversions": 32
+      },
+      {
+        "quintile": 4,
+        "n": 4261,
+        "mean_predicted": 0.010119975877618788,
+        "observed": 0.011030274583431119,
+        "conversions": 47
+      }
+    ],
+    "predicted_two_week_rate_all_customers": {
+      "min": 0.0017521776003425467,
+      "max": 0.02011279719998041
+    }
+  },
+  "effect_conversion": {
+    "customer_weekly_mu0": [
+      0.0008760888001712733,
+      0.0028630713528528372,
+      0.010056398599990204
+    ],
+    "customer_weekly_tau": [
+      9.196067308616578e-05,
+      0.0002987532206336279,
+      0.0010341809771931259
+    ],
+    "customer_relative_lift": [
+      0.10283810520340088,
+      0.10450585408927181,
+      0.104967296771957
+    ],
+    "exp_effect_minus_1": 0.10517091807564771,
+    "max_abs_error_first_order_approx_relative": 0.04899158776245728
+  },
+  "probability_bounds": {
+    "seeds": 2000,
+    "failures": 0,
+    "min_y0_over_mean_baseline": [
+      0.1940760741614134,
+      0.28364254765355157
+    ],
+    "max_y1": 0.008465471552505764
+  },
+  "assignment_invariance": {
+    "settings_changed": {
+      "effect_logit": 0.5,
+      "trend": -0.2,
+      "season_amplitude": 0.0,
+      "noise_sd": 0.01,
+      "noise_ar": 0.9,
+      "week_shock_sd": 0.0
+    },
+    "assignment_and_scores_identical": true,
+    "outcomes_changed": true
+  },
+  "ground_truth_separation": {
+    "panel_columns": [
+      "geo_id",
+      "week",
+      "population",
+      "treated",
+      "post",
+      "treatment",
+      "treatment_start",
+      "conversion_count",
+      "conversion_rate",
+      "revenue",
+      "baseline_propensity",
+      "eligibility_score"
+    ],
+    "truth_columns": [
+      "geo_id",
+      "week",
+      "seasonality",
+      "trend",
+      "week_shock",
+      "geo_effect",
+      "noise",
+      "true_y0",
+      "true_y1",
+      "true_treatment_effect",
+      "true_spillover"
+    ]
+  },
+  "inference": {
+    "effect": {
+      "wild_bootstrap": {
+        "n_boot": 999,
+        "coverage_by_test_inversion": {
+          "rate": 0.96,
+          "mc_se": 0.008763560920082661
+        },
+        "rejection_rate_h0_zero": {
+          "rate": 1.0,
+          "mc_se": 0.0
+        }
+      },
+      "welch": {
+        "coverage_of_panel_att": {
+          "rate": 0.966,
+          "mc_se": 0.008104813384649892
+        },
+        "coverage_of_mean_att_over_panels": {
+          "rate": 0.956,
+          "mc_se": 0.009172131704244116
+        },
+        "sd_of_error_vs_panel_att": 3.9448661526268286e-05,
+        "sd_of_estimate": 4.3376790395355285e-05,
+        "sd_of_panel_att": 1.8108584589964127e-05,
+        "rms_se": 4.507394931548483e-05,
+        "mean_sd_of_tau_g_within_treated": 5.875543806587057e-05
+      },
+      "twfe_cluster_se_over_welch_se": 0.9986426194016972
+    },
+    "null": {
+      "wild_bootstrap": {
+        "n_boot": 999,
+        "coverage_by_test_inversion": {
+          "rate": 0.948,
+          "mc_se": 0.009929350431926557
+        },
+        "rejection_rate_h0_zero": {
+          "rate": 0.05,
+          "mc_se": 0.009746794344808964
+        }
+      },
+      "welch": {
+        "coverage_of_panel_att": {
+          "rate": 0.952,
+          "mc_se": 0.009559916317625384
+        },
+        "coverage_of_mean_att_over_panels": {
+          "rate": 0.952,
+          "mc_se": 0.009559916317625384
+        },
+        "sd_of_error_vs_panel_att": 3.978827353070845e-05,
+        "sd_of_estimate": 3.978827353070845e-05,
+        "sd_of_panel_att": 0.0,
+        "rms_se": 4.0541973263982865e-05,
+        "mean_sd_of_tau_g_within_treated": 0.0
+      },
+      "twfe_cluster_se_over_welch_se": 1.0003179849342225
+    },
+    "common_random_numbers": {
+      "corr_of_errors_effect_vs_null": 0.8681016491997151,
+      "note": "same seeds in both scenarios -> errors nearly identical; not two pieces of evidence"
+    }
+  }
+}
